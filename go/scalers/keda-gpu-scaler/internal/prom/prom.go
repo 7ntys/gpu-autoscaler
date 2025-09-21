@@ -3,7 +3,7 @@ package prom
 import (
 	"context"
 
-	promapi "github.com/prometheus/client_golang/api/"
+	promapi "github.com/prometheus/client_golang/api"
 	v1 "github.com/prometheus/client_golang/api/prometheus/v1"
 )
 
