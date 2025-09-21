@@ -58,16 +58,16 @@ func (c *Client) QueryScalar(ctx context.Context) (float64, error) {
 
 	switch v := val.(type) {
 	case model.Vector:
-		if len(v) == 0 { // pk ici on check val
+		if len(v) == 0 {
 			return 0, nil
 		} else {
+			fmt.Println("[INFO] valeur : ", float64(v[0].Value))
 			return float64(v[0].Value), nil
 		}
 	case *model.Scalar:
-		return float64(v.Value), nil // Pk ici on utilise v
+		fmt.Println("[INFO] valeur : ", float64(v.Value))
+		return float64(v.Value), nil
 	default:
 		return 0, nil
 	}
-
-	return 0, nil
 }
