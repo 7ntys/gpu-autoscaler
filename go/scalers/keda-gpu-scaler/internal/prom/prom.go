@@ -2,9 +2,13 @@ package prom
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"time"
 
 	promapi "github.com/prometheus/client_golang/api"
 	v1 "github.com/prometheus/client_golang/api/prometheus/v1"
+	model "github.com/prometheus/common/model"
 )
 
 type Querier interface {
@@ -17,7 +21,6 @@ type Client struct {
 }
 
 func NewClient(promURL, query string) (*Client, error) {
-	// TODO
 
 	cfg := promapi.Config{
 		Address: promURL,
@@ -35,6 +38,36 @@ func NewClient(promURL, query string) (*Client, error) {
 }
 
 func (c *Client) QueryScalar(ctx context.Context) (float64, error) {
-	// TODO :
+	// Setup de contexte avec timeout (5s)
+	ctx2, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	if c.api == nil {
+		return 0, errors.New("no API in client")
+	}
+
+	val, warnings, err := c.api.Query(ctx2, c.query, time.Now())
+
+	if err != nil {
+		return 0, err
+	}
+
+	if len(warnings) > 0 {
+		fmt.Println("[WARNING] : ", warnings)
+	}
+
+	switch v := val.(type) {
+	case model.Vector:
+		if len(v) == 0 { // pk ici on check val
+			return 0, nil
+		} else {
+			return float64(v[0].Value), nil
+		}
+	case *model.Scalar:
+		return float64(v.Value), nil // Pk ici on utilise v
+	default:
+		return 0, nil
+	}
+
 	return 0, nil
 }
