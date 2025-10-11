@@ -1,0 +1,7 @@
+.env
+.env.*
+playbooks/.env
+playbooks/.env.*
+infra/orchestrator/terraform/*.tfvars
+!infra/orchestrator/terraform/example.tfvars
+docs/decision-log.md

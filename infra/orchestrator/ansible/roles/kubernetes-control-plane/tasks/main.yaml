@@ -1,0 +1,66 @@
+---
+- name: Add Kubernetes apt key
+  ansible.builtin.get_url:
+    url: https://pkgs.k8s.io/core:/stable:/v{{ kubernetes_version | regex_replace('\.[0-9]+$','') }}/deb/Release.key
+    dest: /usr/share/keyrings/kubernetes-apt-keyring.gpg
+    mode: '0644'
+
+- name: Add Kubernetes apt repository
+  apt_repository:
+    repo: "deb [signed-by=/usr/share/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v{{ kubernetes_version | regex_replace('\.[0-9]+$','') }}/deb/ /"
+    filename: kubernetes
+    state: present
+
+- name: Install Kubernetes components
+  apt:
+    name:
+      - kubelet={{ kubernetes_version }}-1.1
+      - kubectl={{ kubernetes_version }}-1.1
+      - kubeadm={{ kubernetes_version }}-1.1
+    state: present
+
+- name: Hold Kubernetes packages at installed version
+  ansible.builtin.dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop:
+    - kubelet
+    - kubeadm
+    - kubectl
+
+- name: Enable kubelet service
+  service:
+    name: kubelet
+    enabled: true
+    state: started
+
+- name: Check if Kubernetes control plane is already initialized
+  stat:
+    path: /etc/kubernetes/admin.conf
+  register: kubeconfig_stat
+
+- name: Initialize Kubernetes control plane
+  command: >-
+    kubeadm init
+      --control-plane-endpoint {{ hostvars[inventory_hostname].get('control_plane_endpoint', ansible_host) }}
+      --pod-network-cidr 10.244.0.0/16
+      --apiserver-advertise-address {{ ansible_host }}
+  when: not kubeconfig_stat.stat.exists
+
+- name: Create kubeconfig for orchestrator user
+  become_user: orchestrator
+  file:
+    path: ~/.kube
+    state: directory
+    mode: '0700'
+
+- name: Copy admin kubeconfig to orchestrator user
+  become_user: orchestrator
+  copy:
+    src: /etc/kubernetes/admin.conf
+    dest: ~/.kube/config
+    owner: orchestrator
+    group: orchestrator
+    mode: '0600'
+    remote_src: true
+  when: kubeconfig_stat.stat.exists

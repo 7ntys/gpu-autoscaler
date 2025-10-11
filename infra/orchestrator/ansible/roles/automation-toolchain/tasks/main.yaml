@@ -1,0 +1,52 @@
+---
+- name: Install dependencies for automation tools
+  apt:
+    name:
+      - unzip
+      - python3-pip
+      - python3-venv
+      - pipx
+    state: present
+
+- name: Ensure pipx path is configured for orchestrator user
+  become_user: orchestrator
+  shell: |
+    set -e
+    python3 -m pipx ensurepath
+  args:
+    executable: /bin/bash
+
+- name: Install ansible-core via pipx
+  become_user: orchestrator
+  command: pipx install ansible-core
+  args:
+    creates: /home/orchestrator/.local/pipx/venvs/ansible-core
+
+- name: Inject ansible-lint helper
+  become_user: orchestrator
+  command: pipx inject ansible-core ansible-lint
+  args:
+    creates: /home/orchestrator/.local/pipx/venvs/ansible-core/bin/ansible-lint
+
+- name: Add HashiCorp GPG key
+  ansible.builtin.get_url:
+    url: https://apt.releases.hashicorp.com/gpg
+    dest: /usr/share/keyrings/hashicorp-archive-keyring.gpg
+    mode: '0644'
+
+- name: Add HashiCorp apt repository
+  apt_repository:
+    repo: "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com {{ ansible_distribution_release }} main"
+    filename: hashicorp
+    state: present
+
+- name: Install Terraform
+  apt:
+    name: terraform
+    state: present
+
+- name: Install Argo CD CLI
+  get_url:
+    url: https://github.com/argoproj/argo-cd/releases/download/v2.11.0/argocd-linux-amd64
+    dest: /usr/local/bin/argocd
+    mode: '0755'

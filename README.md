@@ -41,3 +41,35 @@ spec:
       metricName: gpu_external_metric
       targetSize: "1"
 ```
+
+## Provisioning the demo VM
+
+The Ansible playbook in `playbooks/setup.yml` can bootstrap a remote VM. Configuration lives in `playbooks/.env` (ignored by git).
+
+1. Copy the template and update your secrets:
+
+   ```bash
+   cd playbooks
+   cp .env.example .env
+   # Edit .env
+   ```
+
+   Example values:
+
+   ```
+   PROJECT_REPO_URL=https://github.com/7ntys/gpu-autoscaler.git
+   PROJECT_REPO_USERNAME=x-access-token
+   PROJECT_REPO_TOKEN=ghp_your_token
+   ```
+
+   Use a GitHub fine-grained personal access token scoped to this repository with **Contents: Read** permission (or a classic token with the `repo` scope).
+
+2. Run the provisioning playbook via the included `Makefile`:
+
+   ```bash
+   make setup
+   ```
+
+   The `setup` target loads `.env`, checks the required variables, and executes `ansible-playbook -i inventory.ini setup.yml --ask-become-pass` with the right `-e` parameters. A dry run is available with `make setup-check`.
+
+Never commit the populated `.env`; it contains credentials.
