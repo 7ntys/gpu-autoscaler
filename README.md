@@ -1,75 +1,155 @@
-# gpu-autoscaling
+# GPU-Aware Autoscaling for Hybrid AI Pipelines on Kubernetes
 
-## KEDA External Scaler (gRPC)
+## **Project Overview**
 
-This project includes a KEDA External Scaler implemented in Go.
+This research project focuses on designing and evaluating a **Kubernetes-based system** that dynamically scales **AI workloads based on real GPU utilization and demand signals**. Unlike conventional CPU-driven autoscaling, this approach emphasizes **GPU-aware orchestration** to optimize latency, throughput, and resource efficiency for modern AI workloads.
 
-- Server implementation: `go/scalers/keda-gpu-scaler/internal/scaler/server.go`
-- Prometheus client: `go/scalers/keda-gpu-scaler/internal/prom/prom.go`
+The project integrates a **hybrid AI pipeline** combining **batch processing** (large-scale training) and **streaming workloads** (real-time inference). It aims to demonstrate how GPU metrics and demand indicators can drive adaptive scaling behavior within a Kubernetes-native ecosystem.
 
-### Run locally
+Implementation is carried out on an **on-premises GPU cluster** powered by **NVIDIA V100s** and deployed via **kubeadm**, providing full control over infrastructure configuration, scheduling, and observability.
 
-Use your own bootstrap to start the gRPC server via `StartServer(ctx, ":8080")`.
+---
 
-KEDA `ScaledObject` should reference your service address in the trigger metadata `scalerAddress`.
+## **Motivation & Problem Statement**
 
-### Supported scaler metadata
+Current autoscaling mechanisms in Kubernetes—such as the Horizontal Pod Autoscaler (HPA)—are typically CPU or memory-driven. These metrics are **poor indicators** of performance for GPU-intensive workloads, where:
 
-- `prometheusUrl` (required): Prometheus base URL, e.g. `http://prometheus:9090`
-- `query` (required): PromQL query that returns a scalar value
-- `activationThreshold` (optional): float; scaler active when value > threshold (default: `0`)
-- `metricName` (optional): name returned in `GetMetricSpec` and `GetMetrics` (default: `gpu_external_metric`)
-- `targetSize` (optional): integer target for the metric (default: `1`)
+* GPU utilization fluctuates rapidly due to batch size and model characteristics.
+* Inference services experience bursty, unpredictable demand patterns.
+* Resource waste occurs when pods remain idle on reserved GPUs.
 
-### KEDA ScaledObject example
+The challenge is to design an autoscaling mechanism that:
 
-```yaml
-apiVersion: keda.sh/v1alpha1
-kind: ScaledObject
-metadata:
-  name: gpu-autoscaler
-spec:
-  scaleTargetRef:
-    name: your-deployment
-  triggers:
-  - type: external
-    metadata:
-      scalerAddress: your-external-scaler.default.svc.cluster.local:8080
-      prometheusUrl: http://prometheus:9090
-      query: sum(rate(container_gpu_utilization[1m]))
-      activationThreshold: "0"
-      metricName: gpu_external_metric
-      targetSize: "1"
-```
+1. **Responds to actual GPU load** (via DCGM metrics).
+2. **Accounts for demand signals** such as message queues or Kafka lag.
+3. **Maintains SLOs** (latency, throughput) while maximizing GPU efficiency.
 
-## Provisioning the demo VM
+---
 
-The Ansible playbook in `playbooks/setup.yml` can bootstrap a remote VM. Configuration lives in `playbooks/.env` (ignored by git).
+## **Project Goals**
 
-1. Copy the template and update your secrets:
+### 1. Design and Implement a Hybrid AI Pipeline
 
-   ```bash
-   cd playbooks
-   cp .env.example .env
-   # Edit .env
-   ```
+* Combine **batch (training)** and **streaming (inference)** workloads using **Kafka** and **Flink**.
+* Enable realistic end-to-end experimentation with both data ingestion and model serving.
 
-   Example values:
+### 2. Develop GPU-Aware Pod Autoscaling
 
-   ```
-   PROJECT_REPO_URL=https://github.com/7ntys/gpu-autoscaler.git
-   PROJECT_REPO_USERNAME=x-access-token
-   PROJECT_REPO_TOKEN=ghp_your_token
-   ```
+* Implement **event-driven autoscaling** using **KEDA** with custom triggers based on:
 
-   Use a GitHub fine-grained personal access token scoped to this repository with **Contents: Read** permission (or a classic token with the `repo` scope).
+  * GPU utilization (via **DCGM Exporter + Prometheus**).
+  * Workload demand (e.g., **Kafka lag** or backlog length).
+* Design policies to avoid flapping, such as hysteresis, cooldown windows, and rolling averages.
 
-2. Run the provisioning playbook via the included `Makefile`:
+### 3. Measure and Benchmark Performance
 
-   ```bash
-   make setup
-   ```
+* Evaluate system behavior under diverse workloads:
 
-   The `setup` target loads `.env`, checks the required variables, and executes `ansible-playbook -i inventory.ini setup.yml --ask-become-pass` with the right `-e` parameters. A dry run is available with `make setup-check`.
+  * Latency and throughput
+  * GPU utilization and efficiency
+  * Stability and responsiveness of scaling policies
+* Compare autoscaling strategies:
 
-Never commit the populated `.env`; it contains credentials.
+  * **CPU-driven (baseline)**
+  * **GPU-util-only**
+  * **Hybrid (GPU + demand)**
+
+### 4. Comparative Analysis with Managed AI Platforms
+
+* Compare against **AWS SageMaker** and **Alibaba PAI** in terms of:
+
+  * Scalability and elasticity
+  * Cost-equivalence
+  * Deployment and operational complexity
+
+---
+
+## **Scope Clarification**
+
+This project focuses on **logical scaling (pods)** rather than physical scaling (GPU nodes). Kubernetes allocates GPUs as discrete resources (1 GPU = 1 pod allocation). Therefore, the goal is to **optimize pod scheduling and orchestration** based on GPU awareness—not to provision new GPUs physically.
+
+A potential future extension may explore **node right-sizing** or **predictive node scaling**, but the core contribution remains **GPU-aware pod autoscaling**.
+
+---
+
+## **Technical Stack**
+
+| Component                  | Purpose                                                                 |
+| -------------------------- | ----------------------------------------------------------------------- |
+| **Kubernetes (kubeadm)**   | Cluster orchestration and infrastructure control                        |
+| **NVIDIA GPU Operator**    | Automates GPU driver and runtime management                             |
+| **DCGM Exporter**          | Exposes GPU metrics (utilization, memory, power, etc.) to Prometheus    |
+| **KEDA**                   | Event-driven autoscaling based on external metrics (Prometheus + Kafka) |
+| **Kafka + Flink**          | Streaming and batch data ingestion and processing                       |
+| **PyTorch**                | AI model training and inference workloads                               |
+| **KServe + NVIDIA Triton** | Scalable model serving with dynamic batching                            |
+| **Prometheus + Grafana**   | Monitoring and observability dashboards                                 |
+
+---
+
+## **System Architecture Overview**
+
+1. **Data Ingestion Layer** — Kafka streams telemetry or image data.
+2. **Processing Layer** — Flink manages real-time and batch processing pipelines.
+3. **Inference Layer** — KServe/Triton serves models with GPU acceleration.
+4. **Observability Layer** — DCGM Exporter → Prometheus → Grafana provides GPU metrics.
+5. **Autoscaling Control Loop** — KEDA monitors Prometheus and Kafka metrics:
+
+   * `IsActive()` triggers activation when demand > 0.
+   * `GetMetrics()` fetches GPU utilization and backlog values.
+   * Scaling policies combine both signals to drive replica count dynamically.
+
+---
+
+## **Evaluation Methodology**
+
+### Metrics
+
+* **Performance**: Throughput (req/s), latency (p95/p99)
+* **Resource Efficiency**: GPU utilization (%), memory occupancy, power draw (W)
+* **Autoscaling Behavior**: Reaction time, stability (flapping frequency), scale-down latency
+
+### Experiments
+
+1. **Baseline** — CPU-driven HPA.
+2. **GPU-Only Autoscaling** — Trigger on GPU utilization.
+3. **Hybrid Autoscaling** — Trigger on GPU utilization + Kafka lag.
+4. **Batching Analysis** — With vs. without Triton dynamic batching.
+
+### Expected Outcome
+
+* The **hybrid model** outperforms others in latency stability and GPU efficiency.
+* Demonstrated reduction in idle GPU time and improved responsiveness under bursty workloads.
+
+---
+
+## **Deliverables**
+
+* **Helm Charts & Kubernetes Manifests** for reproducible deployment.
+* **Prometheus & Grafana Dashboards** visualizing GPU utilization, backlog, and scaling behavior.
+* **Benchmark Dataset & Results** including:
+
+  * GPU utilization vs workload scaling
+  * Latency vs replica count
+  * Stability and efficiency comparison across strategies
+* **Research Report** summarizing methodology, results, and recommendations.
+
+---
+
+## **Value to SGMw (Automotive Industry Partnership)**
+
+This project supports the **SGMw–WUT partnership (6M€ investment)** by delivering a blueprint for **scalable, GPU-optimized AI infrastructure**. The system directly benefits automotive use cases such as:
+
+* **Real-time telemetry analysis** for connected vehicles.
+* **Predictive maintenance** using live sensor data.
+* **Computer vision** for autonomous driving and quality control.
+
+By demonstrating **GPU-aware scaling and efficient orchestration**, this research provides the foundation for **industrial-grade AI MLOps** that balance reliability, performance, and cost.
+
+---
+
+## **Conclusion**
+
+This project bridges the gap between **AI**, **Big Data**, and **Cloud-Native Infrastructure** by introducing GPU-awareness into the autoscaling control loop.
+
+Rather than scaling hardware, the system focuses on **intelligent orchestration of pods**, enabling Kubernetes to adapt dynamically to both **GPU load** and **real-time demand**. The resulting insights contribute both academically and industrially, showing how GPU-efficient scaling strategies can drive cost-effective, reliable AI pipelines for real-world applications.

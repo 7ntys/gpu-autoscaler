@@ -1,7 +1,7 @@
 # Repository Guidelines
 
 ## Project context
-- Always read `project.md`for full context.
+- Always read `readme.md`for full context.
 
 ## Project Structure & Module Organization
 - `scalers/keda-gpu-scaler/`: Go external scaler for KEDA; `cmd/main.go` wires the gRPC server, `internal/prom` wraps Prometheus queries, and `internal/scaler` implements the gRPC contract with tests in `server_test.go`.
