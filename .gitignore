@@ -5,3 +5,6 @@ playbooks/.env.*
 infra/orchestrator/terraform/*.tfvars
 !infra/orchestrator/terraform/example.tfvars
 docs/decision-log.md
+infra/windows/ansible/inventory/hosts.ini
+infra/orchestrator/ansible/inventory/hosts.ini
+infra/hypervisor/ansible/inventory/hosts.ini

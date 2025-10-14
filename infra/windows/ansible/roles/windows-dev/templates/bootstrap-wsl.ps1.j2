@@ -1,0 +1,35 @@
+param(
+  [Parameter(Mandatory=$true)][string]$Distro
+)
+
+$commands = @(
+  "sudo apt update",
+  "sudo apt upgrade -y",
+  "sudo apt install -y build-essential git curl unzip python3 python3-pip python3-venv ca-certificates apt-transport-https gnupg software-properties-common pipx",
+  "pipx ensurepath",
+  "pipx install ansible-core",
+  "pipx inject ansible-core ansible-lint",
+  "curl -fsSL https://apt.releases.hashicorp.com/gpg | gpg --dearmor | sudo tee /usr/share/keyrings/hashicorp-archive-keyring.gpg >/dev/null",
+  "echo \"deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com \$(lsb_release -cs) main\" | sudo tee /etc/apt/sources.list.d/hashicorp.list >/dev/null",
+  "sudo apt update",
+  "sudo apt install -y terraform docker.io",
+  "sudo usermod -aG docker $USER",
+  "curl -L https://dl.k8s.io/release/v1.29.4/bin/linux/amd64/kubectl -o /tmp/kubectl",
+  "sudo install -o root -g root -m 0755 /tmp/kubectl /usr/local/bin/kubectl",
+  "rm /tmp/kubectl",
+  "curl -Lo /tmp/kind https://kind.sigs.k8s.io/dl/v0.22.0/kind-linux-amd64",
+  "sudo install -o root -g root -m 0755 /tmp/kind /usr/local/bin/kind",
+  "rm /tmp/kind",
+  "curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash"
+)
+
+foreach ($cmd in $commands) {
+  Write-Host "WSL ($Distro)> $cmd"
+  $process = Start-Process wsl.exe -ArgumentList @('-d', $Distro, '--', 'bash', '-lc', $cmd) -NoNewWindow -Wait -PassThru
+  if ($process.ExitCode -ne 0) {
+    Write-Error "Command failed: $cmd"
+    exit $process.ExitCode
+  }
+}
+
+Write-Host "WSL bootstrap complete. Open a new Ubuntu shell to inherit pipx PATH changes."

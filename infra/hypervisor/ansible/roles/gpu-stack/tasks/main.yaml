@@ -1,0 +1,94 @@
+---
+- name: Blacklist nouveau driver
+  copy:
+    dest: /etc/modprobe.d/blacklist-nouveau.conf
+    content: |
+      blacklist nouveau
+      options nouveau modeset=0
+    owner: root
+    group: root
+    mode: '0644'
+  register: nouveau_blacklist
+
+- name: Regenerate initramfs when nouveau blacklist changes
+  command: update-initramfs -u
+  when: nouveau_blacklist.changed
+
+- name: Install CUDA repository keyring
+  apt:
+    deb: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.1-1_all.deb
+    state: present
+
+- name: Set NVIDIA apt architecture fact
+  set_fact:
+    nvidia_apt_arch: "{{ 'amd64' if ansible_architecture in ['x86_64', 'amd64'] else ansible_architecture }}"
+
+- name: Install NVIDIA container toolkit GPG key
+  get_url:
+    url: https://nvidia.github.io/libnvidia-container/gpgkey
+    dest: /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
+    mode: '0644'
+
+- name: Configure NVIDIA container toolkit repository
+  copy:
+    dest: /etc/apt/sources.list.d/nvidia-container-toolkit.list
+    content: |
+      deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://nvidia.github.io/libnvidia-container/stable/ubuntu22.04/{{ nvidia_apt_arch }}/ /
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Install DCGM repository key
+  get_url:
+    url: https://nvidia.github.io/datacenter-gpu-manager/gpgkey
+    dest: /usr/share/keyrings/nvidia-dcgm-keyring.gpg
+    mode: '0644'
+
+- name: Configure DCGM repository
+  copy:
+    dest: /etc/apt/sources.list.d/nvidia-dcgm.list
+    content: |
+      deb [signed-by=/usr/share/keyrings/nvidia-dcgm-keyring.gpg] https://nvidia.github.io/datacenter-gpu-manager/stable/ubuntu22.04/{{ nvidia_apt_arch }}/ /
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Update package cache after NVIDIA repos added
+  apt:
+    update_cache: true
+
+- name: Install GPU driver stack and dependencies
+  apt:
+    name:
+      - "nvidia-driver-{{ nvidia_driver_version }}"
+      - "nvidia-dkms-{{ nvidia_driver_version }}"
+      - "cuda-toolkit-{{ cuda_toolkit_version }}"
+      - nvidia-container-toolkit
+      - datacenter-gpu-manager
+      - nvtop
+      - containerd
+      - linux-headers-generic
+    state: present
+
+- name: Configure NVIDIA container runtime for containerd
+  command: nvidia-ctk runtime configure --runtime=containerd
+  args:
+    creates: /etc/containerd/conf.d/50-nvidia-container-runtime.toml
+
+- name: Restart containerd to pick up NVIDIA runtime
+  service:
+    name: containerd
+    state: restarted
+  when: ansible_service_mgr == 'systemd'
+
+- name: Enable NVIDIA persistence daemon
+  service:
+    name: nvidia-persistenced
+    enabled: true
+    state: started
+
+- name: Enable DCGM service
+  service:
+    name: nvidia-dcgm
+    enabled: true
+    state: started

@@ -1,0 +1,32 @@
+---
+- name: Ensure apt cache is updated
+  apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Install base packages
+  apt:
+    name:
+      - build-essential
+      - curl
+      - git
+      - htop
+      - jq
+      - linux-tools-common
+      - linux-tools-generic
+      - lsb-release
+      - software-properties-common
+      - unzip
+      - wget
+    state: present
+
+- name: Ensure time synchronization services
+  apt:
+    name: chrony
+    state: present
+
+- name: Enable chrony service
+  service:
+    name: chronyd
+    enabled: true
+    state: started
