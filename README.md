@@ -153,3 +153,22 @@ By demonstrating **GPU-aware scaling and efficient orchestration**, this researc
 This project bridges the gap between **AI**, **Big Data**, and **Cloud-Native Infrastructure** by introducing GPU-awareness into the autoscaling control loop.
 
 Rather than scaling hardware, the system focuses on **intelligent orchestration of pods**, enabling Kubernetes to adapt dynamically to both **GPU load** and **real-time demand**. The resulting insights contribute both academically and industrially, showing how GPU-efficient scaling strategies can drive cost-effective, reliable AI pipelines for real-world applications.
+
+---
+
+## **Getting Started**
+
+- Run the scaler locally:
+  - `cd scalers/keda-gpu-scaler`
+  - `ENV=dev START_ADDR=:8080 go run ./cmd`
+- Stop gracefully:
+  - Press `Ctrl+C` and the server logs the received signal and shuts down cleanly.
+- Smoke test via gRPC client:
+  - `cd scalers/keda-gpu-scaler/tests/grpc-smoke`
+  - First time: `go mod tidy`
+  - All scenarios: `bash scenarios.sh` (starts a temporary Prometheus if `PROM` is unset and Docker is available)
+  - Single run example:
+    - `PROM=http://localhost:9090 QUERY='vector(42)' THRESHOLD=10 bash run.sh`
+- Notes:
+  - Metadata keys: `prometheusUrl`, `query`, `timeout`, `activationThreshold`, `metricName`, `targetSize`.
+  - The scaler maps Prometheus “no data” to stable responses: `IsActive=false`, `GetMetrics=0`.

@@ -12,7 +12,7 @@
 - **Dependencies**: none.
 - **Notes**: Capture any manual steps needed (e.g. exporting `START_ADDR`) to feed future automation.
 
-## AUTOSCALER-2 — Prometheus/DCGM Wrapper
+## AUTOSCALER-2 — Prometheus/DCGM Wrapper [DONE]
 - **Context**: Provide an internal package that fetches GPU metrics required by the scaler while handling transient query errors.
 - **Scope**:
   - Create `internal/prom` with configurable Prometheus client and queries for GPU utilization and memory usage.
@@ -24,7 +24,7 @@
 - **Dependencies**: AUTOSCALER-1 (module skeleton).
 - **Notes**: Define PromQL in constants for reuse; prepare for future addition of demand metrics.
 
-## AUTOSCALER-3 — gRPC Scaler Skeleton
+## AUTOSCALER-3 — gRPC Scaler Skeleton [DONE]
 - **Context**: Implement the KEDA external scaler interface with stubbed logic to unblock integration tests and manual smoke tests.
 - **Scope**:
   - Implement `internal/scaler` with gRPC server, `IsActive`, `GetMetrics`, `GetMetricSpec`.

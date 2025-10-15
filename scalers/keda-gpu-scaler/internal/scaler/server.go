@@ -1,17 +1,21 @@
 package scaler
 
 import (
-	"context"
-	"errors"
-	"log/slog"
-	"net"
-	"strconv"
+    "context"
+    "crypto/sha256"
+    "encoding/hex"
+    "errors"
+    "log/slog"
+    "net"
+    neturl "net/url"
+    "strconv"
+    "strings"
 
-	prominternal "github.com/7ntys/gpu-autoscaler/scalers/keda-gpu-scaler/internal/prom"
-	"github.com/kedacore/keda/v2/pkg/scalers/externalscaler"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
+    prominternal "github.com/7ntys/gpu-autoscaler/scalers/keda-gpu-scaler/internal/prom"
+    "github.com/kedacore/keda/v2/pkg/scalers/externalscaler"
+    "google.golang.org/grpc"
+    "google.golang.org/grpc/codes"
+    "google.golang.org/grpc/status"
 )
 
 // ExternalScalerServer implements KEDA's ExternalScaler gRPC service.
@@ -32,14 +36,15 @@ func NewServer(logger *slog.Logger) *ExternalScalerServer {
 // - query (required): PromQL query that returns a scalar value
 // - activationThreshold (optional): float threshold above which the scaler is active (default: 0)
 func (s *ExternalScalerServer) IsActive(ctx context.Context, ref *externalscaler.ScaledObjectRef) (*externalscaler.IsActiveResponse, error) {
-	if ref == nil || ref.ScalerMetadata == nil {
-		return nil, status.Error(codes.InvalidArgument, "missing scaled object reference or metadata")
-	}
-	s.logger.Info("Building querier from metadata","metadata", ref.ScalerMetadata)
-	querier, err := buildQuerierFromMetadata(ref.ScalerMetadata)
-	if err != nil {
-		return nil, status.Error(codes.InvalidArgument, err.Error())
-	}
+    if ref == nil || ref.ScalerMetadata == nil {
+        return nil, status.Error(codes.InvalidArgument, "missing scaled object reference or metadata")
+    }
+    ph, to, qh := redactMeta(ref.ScalerMetadata)
+    s.logger.Info("IsActive metadata", "prom_host", ph, "timeout_sec", to, "query_hash", qh)
+    querier, err := buildQuerierFromMetadata(ref.ScalerMetadata)
+    if err != nil {
+        return nil, status.Error(codes.InvalidArgument, err.Error())
+    }
 
     value, err := querier.QueryScalar(ctx)
     if err != nil {
@@ -60,14 +65,14 @@ func (s *ExternalScalerServer) IsActive(ctx context.Context, ref *externalscaler
 // - metricName (optional): Name of the metric KEDA will reference (default: gpu_external_metric)
 // - targetSize (optional): Target value for the metric as an integer (default: 1)
 func (s *ExternalScalerServer) GetMetricSpec(ctx context.Context, ref *externalscaler.ScaledObjectRef) (*externalscaler.GetMetricSpecResponse, error) {
-	if ref == nil {
-		return nil, status.Error(codes.InvalidArgument, "missing scaled object reference")
-	}
-	s.logger.Info("Building metric spec from metadata","metadata", ref.ScalerMetadata)
-	metricName := ref.ScalerMetadata["metricName"]
-	if metricName == "" {
-		metricName = "gpu_external_metric"
-	}
+    if ref == nil {
+        return nil, status.Error(codes.InvalidArgument, "missing scaled object reference")
+    }
+    s.logger.Info("GetMetricSpec metadata")
+    metricName := ref.ScalerMetadata["metricName"]
+    if metricName == "" {
+        metricName = "gpu_external_metric"
+    }
 	// KEDA expects an int64 target size
 	target := parseInt64Default(ref.ScalerMetadata["targetSize"], 1)
 
@@ -84,17 +89,18 @@ func (s *ExternalScalerServer) GetMetricSpec(ctx context.Context, ref *externals
 // - prometheusUrl (required)
 // - query (required)
 func (s *ExternalScalerServer) GetMetrics(ctx context.Context, req *externalscaler.GetMetricsRequest) (*externalscaler.GetMetricsResponse, error) {
-	if req == nil || req.ScaledObjectRef == nil || req.ScaledObjectRef.ScalerMetadata == nil {
-		return nil, status.Error(codes.InvalidArgument, "missing request or metadata")
-	}
-	s.logger.Info("Building metric spec from metadata","metadata", req.ScaledObjectRef.ScalerMetadata)
-	metricName := req.MetricName
-	if metricName == "" {
-		metricName = req.ScaledObjectRef.ScalerMetadata["metricName"]
-		if metricName == "" {
-			metricName = "gpu_external_metric"
-		}
-	}
+    if req == nil || req.ScaledObjectRef == nil || req.ScaledObjectRef.ScalerMetadata == nil {
+        return nil, status.Error(codes.InvalidArgument, "missing request or metadata")
+    }
+    ph, to, qh := redactMeta(req.ScaledObjectRef.ScalerMetadata)
+    metricName := req.MetricName
+    if metricName == "" {
+        metricName = req.ScaledObjectRef.ScalerMetadata["metricName"]
+        if metricName == "" {
+            metricName = "gpu_external_metric"
+        }
+    }
+    s.logger.Info("GetMetrics metadata", "prom_host", ph, "timeout_sec", to, "metric", metricName, "query_hash", qh)
 
 	querier, err := buildQuerierFromMetadata(req.ScaledObjectRef.ScalerMetadata)
 	if err != nil {
@@ -145,22 +151,46 @@ func StartServer(ctx context.Context, listenAddr string, logger *slog.Logger) er
 
 // buildQuerierFromMetadata constructs a Prometheus querier from scaler metadata.
 func buildQuerierFromMetadata(md map[string]string) (prominternal.Querier, error) {
-	promURL := md["prometheusUrl"]
-	if promURL == "" {
-		promURL = md["promURL"]
-	}
-	if promURL == "" {
-		return nil, errors.New("missing metadata: prometheusUrl")
-	}
-	query := md["query"]
-	if query == "" {
-		return nil, errors.New("missing metadata: query")
-	}
-	timeout := parseFloatDefault(md["timeout"], 5)
-	if timeout == 0 {
-		timeout = 5
-	}
-	return prominternal.NewClient(promURL, query,timeout)
+    promURL := strings.TrimSpace(md["prometheusUrl"])
+    if promURL == "" {
+        promURL = strings.TrimSpace(md["promURL"])
+    }
+    if promURL == "" {
+        return nil, errors.New("missing metadata: prometheusUrl")
+    }
+    // Validate scheme
+    u, err := neturl.Parse(promURL)
+    if err != nil || u.Scheme == "" || (u.Scheme != "http" && u.Scheme != "https") {
+        return nil, errors.New("invalid metadata: prometheusUrl must start with http:// or https://")
+    }
+    query := strings.TrimSpace(md["query"])
+    if query == "" {
+        return nil, errors.New("missing metadata: query")
+    }
+    timeout := parseFloatDefault(md["timeout"], 5)
+    if timeout == 0 {
+        timeout = 5
+    }
+    return prominternal.NewClient(promURL, query, timeout)
+}
+
+// redactMeta extracts safe-to-log attributes from metadata.
+func redactMeta(md map[string]string) (promHost string, timeoutSec float64, queryHash string) {
+    promURL := strings.TrimSpace(md["prometheusUrl"])
+    if promURL == "" {
+        promURL = strings.TrimSpace(md["promURL"])
+    }
+    if u, err := neturl.Parse(promURL); err == nil {
+        promHost = u.Host
+    }
+    timeoutSec = parseFloatDefault(md["timeout"], 5)
+    q := md["query"]
+    if q != "" {
+        sum := sha256.Sum256([]byte(q))
+        // Use first 12 hex chars to keep logs compact
+        queryHash = hex.EncodeToString(sum[:])[:12]
+    }
+    return
 }
 
 func parseFloatDefault(s string, def float64) float64 {
