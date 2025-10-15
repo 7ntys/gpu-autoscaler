@@ -11,7 +11,7 @@ import (
     "strconv"
     "strings"
 
-    prominternal "github.com/7ntys/gpu-autoscaler/scalers/keda-gpu-scaler/internal/prom"
+    prominternal "github.com/7ntys/gpu-autoscaler/app/scalers/keda-gpu-scaler/internal/prom"
     "github.com/kedacore/keda/v2/pkg/scalers/externalscaler"
     "google.golang.org/grpc"
     "google.golang.org/grpc/codes"

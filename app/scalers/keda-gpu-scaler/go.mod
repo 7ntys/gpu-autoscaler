@@ -1,4 +1,4 @@
-module github.com/7ntys/gpu-autoscaler/scalers/keda-gpu-scaler
+module github.com/7ntys/gpu-autoscaler/app/scalers/keda-gpu-scaler
 
 go 1.23.8
 

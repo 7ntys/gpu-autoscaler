@@ -15,10 +15,14 @@ Steps (Dev/kind)
    - `helm repo add kedacore https://kedacore.github.io/charts`
    - `helm repo add prometheus-community https://prometheus-community.github.io/helm-charts`
    - `helm repo update`
-3) Install umbrella chart:
+3) Observability (Prometheus + Grafana) without Helm (quick path):
+   - `make kind-obsv-apply`
+   - Port-forward (in another terminal): `make kind-obsv-forward`
+   - Prometheus: http://localhost:9090, Grafana: http://localhost:3000 (admin/admin)
+4) (Optional) Install umbrella chart once available:
    - `helm upgrade --install autoscaler charts/autoscaler -f charts/autoscaler/values-dev-kind.yaml`
-4) Verify:
-   - KEDA pods Ready, Prometheus reachable (port-forward or Service).
+5) Verify:
+   - KEDA pods Ready, Prometheus reachable (via port-forward or Service).
 5) Add your target Deployment and enable the example ScaledObject once ready.
 
 Steps (Bare-metal)
@@ -32,4 +36,3 @@ Notes
 - Keep all environment differences in Helm values; avoid editing templates per-env.
 - Use multi-arch images and a registry accessible from bare-metal nodes.
 - For Kafka/Flink, prefer operators (Strimzi, Flink K8s Operator) and add them later as chart dependencies.
-

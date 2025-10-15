@@ -1,0 +1,27 @@
+{
+  "uid": "gpu-autoscaler",
+  "title": "GPU Autoscaler Dev",
+  "timezone": "",
+  "editable": true,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Prometheus Up",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "up{job=\"prometheus\"}", "legendFormat": "{{job}}"}
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Scalar 42 (Query Test)",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "scalar(42)"}
+      ]
+    }
+  ]
+}

@@ -162,12 +162,12 @@ Rather than scaling hardware, the system focuses on **intelligent orchestration 
 ## **Getting Started**
 
 - Run the scaler locally:
-  - `cd scalers/keda-gpu-scaler`
+  - `cd app/scalers/keda-gpu-scaler`
   - `ENV=dev START_ADDR=:8080 go run ./cmd`
 - Stop gracefully:
   - Press `Ctrl+C` and the server logs the received signal and shuts down cleanly.
 - Smoke test via gRPC client:
-  - `cd scalers/keda-gpu-scaler/tests/grpc-smoke`
+  - `cd app/scalers/keda-gpu-scaler/tests/grpc-smoke`
   - First time: `go mod tidy`
   - All scenarios: `bash scenarios.sh` (starts a temporary Prometheus if `PROM` is unset and Docker is available)
   - Single run example:
@@ -181,11 +181,18 @@ Rather than scaling hardware, the system focuses on **intelligent orchestration 
 Quick install references
 - Kind (dev): `kind create cluster --name autoscaler-dev --config infra/kind/cluster.yaml`
 - Helm repos: kedacore, prometheus-community (see `docs/deploy.md`).
-- Helm install: `helm upgrade --install autoscaler charts/autoscaler -f charts/autoscaler/values-dev-kind.yaml`
+- Observability on kind: `make kind-obsv-apply && make kind-obsv-forward` (Prometheus 9090, Grafana 3000)
+- Helm install (once charts ready): `helm upgrade --install autoscaler charts/autoscaler -f charts/autoscaler/values-dev-kind.yaml`
+
+Local observability options
+- Kube-first (recommended): `make kind-obsv-apply && make kind-obsv-forward`
+- Docker Compose (legacy dev): `make compose-up` / `make compose-down`
 
 Repository pointers
-- Scaler source: `scalers/keda-gpu-scaler/`.
-- gRPC smoke tests: `scalers/keda-gpu-scaler/tests/grpc-smoke/` (see `scenarios.sh`).
+- Scaler source: `app/scalers/keda-gpu-scaler/`.
+- gRPC smoke tests: `app/scalers/keda-gpu-scaler/tests/grpc-smoke/` (see `scenarios.sh`).
 - Helm workspace: `charts/`.
+- Local observability: `dev/observability/`.
+- Shared observability assets (dashboards/rules): `observability/`.
 - Kind config: `infra/kind/`.
 - Deployment docs: `docs/deploy.md`.

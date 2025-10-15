@@ -8,6 +8,6 @@ docs/decision-log.md
 infra/windows/ansible/inventory/hosts.ini
 infra/orchestrator/ansible/inventory/hosts.ini
 infra/hypervisor/ansible/inventory/hosts.ini
-scalers/keda-gpu-scaler/.gocache
-scalers/keda-gpu-scaler/.gomodcache
-scalers/keda-gpu-scaler/.gotmp
+app/scalers/keda-gpu-scaler/.gocache
+app/scalers/keda-gpu-scaler/.gomodcache
+app/scalers/keda-gpu-scaler/.gotmp

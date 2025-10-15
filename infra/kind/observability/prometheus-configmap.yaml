@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: observability
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 5s
+      evaluation_interval: 5s
+    scrape_configs:
+      - job_name: 'prometheus'
+        static_configs:
+          - targets: ['prometheus:9090']
+    rule_files:
+      - /etc/prometheus/rules/*.yml
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-rules
+  namespace: observability
+data:
+  example.yml: |
+    groups:
+    - name: example
+      rules:
+      - alert: ExampleAlwaysFiring
+        expr: vector(0)
+        for: 1m
+        labels:
+          severity: none
+        annotations:
+          summary: Example rule placeholder (disabled expression)
+

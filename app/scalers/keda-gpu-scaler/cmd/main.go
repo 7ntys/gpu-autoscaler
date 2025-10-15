@@ -6,7 +6,7 @@ import (
 	"syscall"
 	"os/signal"
 	"log/slog"
-	"github.com/7ntys/gpu-autoscaler/scalers/keda-gpu-scaler/internal/scaler"
+	"github.com/7ntys/gpu-autoscaler/app/scalers/keda-gpu-scaler/internal/scaler"
 )
 
 func main() {
