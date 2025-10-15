@@ -25,3 +25,4 @@ spec:
               value: "dev"
             - name: START_ADDR
               value: ":8080"
+      serviceAccountName: keda-gpu-scaler

@@ -120,7 +120,7 @@
 - **Dependencies**: none.
 - **Notes**: Keep ARM64‑friendly images; prefer Bitnami images for multi‑arch.
 
-## AUTOSCALER-11 — Kind Cluster + KEDA Bootstrap
+## AUTOSCALER-11 — Kind Cluster + KEDA Bootstrap [DONE]
 - **Context**: End‑to‑end integration path on a local Kubernetes cluster.
 - **Scope**:
   - Scripts to `kind create cluster --name autoscaler-dev` and install KEDA via Helm.

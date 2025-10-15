@@ -1,4 +1,4 @@
-.PHONY: help helm-repos local-kind-up local-kind-down local-image local-helm-install local-helm-uninstall local-deploy prod-helm-install prod-helm-uninstall prod-image compose-up compose-down compose-logs compose-reset kind-obsv-apply kind-obsv-delete kind-obsv-forward
+.PHONY: help helm-repos local-kind-up local-kind-down local-image local-helm-install local-helm-uninstall local-deploy prod-helm-install prod-helm-uninstall prod-image compose-up compose-down compose-logs compose-reset kind-obsv-apply kind-obsv-delete kind-obsv-forward keda-install keda-uninstall kind-bootstrap
 
 KIND_NAME ?= autoscaler-dev
 CHART_DIR ?= charts/autoscaler
@@ -27,6 +27,9 @@ help:
 	@echo "  kind-obsv-apply        Apply Prometheus+Grafana manifests to kind (observability ns)"
 	@echo "  kind-obsv-delete       Delete Prometheus+Grafana manifests from kind"
 	@echo "  kind-obsv-forward      Port-forward Prometheus (9090) & Grafana (3000)"
+	@echo "  keda-install           Install KEDA via Helm (ns=keda)"
+	@echo "  keda-uninstall         Uninstall KEDA (ns=keda)"
+	@echo "  kind-bootstrap         Create kind, install observability + KEDA"
 
 helm-repos:
 	@helm repo add kedacore https://kedacore.github.io/charts >/dev/null 2>&1 || true
@@ -92,3 +95,11 @@ kind-obsv-forward:
 	@echo "Press Ctrl+C to stop"
 	kubectl -n observability port-forward svc/prometheus 9090:9090 >/dev/null 2>&1 & \
 	  kubectl -n observability port-forward svc/grafana 3000:3000
+
+keda-install: helm-repos
+	helm upgrade --install keda kedacore/keda -n keda --create-namespace
+
+keda-uninstall:
+	helm uninstall keda -n keda || true
+
+kind-bootstrap: local-kind-up kind-obsv-apply keda-install
