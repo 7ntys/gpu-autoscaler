@@ -3,7 +3,6 @@ package prom
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	promapi "github.com/prometheus/client_golang/api"
@@ -18,9 +17,10 @@ type Querier interface {
 type Client struct {
 	api   v1.API
 	query string
+	timeout time.Duration
 }
 
-func NewClient(promURL, query string) (*Client, error) {
+func NewClient(promURL, query string, timeout float64) (*Client, error) {
 
 	cfg := promapi.Config{
 		Address: promURL,
@@ -34,12 +34,12 @@ func NewClient(promURL, query string) (*Client, error) {
 
 	api := v1.NewAPI(client)
 
-	return &Client{api: api, query: query}, nil
+	return &Client{api: api, query: query, timeout: time.Duration(timeout) * time.Second}, nil
 }
 
 func (c *Client) QueryScalar(ctx context.Context) (float64, error) {
 	// Setup de contexte avec timeout (5s)
-	ctx2, cancel := context.WithTimeout(ctx, 5*time.Second)
+	ctx2, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
 	if c.api == nil {
@@ -53,21 +53,18 @@ func (c *Client) QueryScalar(ctx context.Context) (float64, error) {
 	}
 
 	if len(warnings) > 0 {
-		fmt.Println("[WARNING] : ", warnings)
 	}
 
 	switch v := val.(type) {
 	case model.Vector:
 		if len(v) == 0 {
-			return 0, nil
+			return 0, errors.New("no value found")
 		} else {
-			fmt.Println("[INFO] valeur : ", float64(v[0].Value))
 			return float64(v[0].Value), nil
 		}
 	case *model.Scalar:
-		fmt.Println("[INFO] valeur : ", float64(v.Value))
 		return float64(v.Value), nil
 	default:
-		return 0, nil
+		return 0, errors.New("invalid value type")
 	}
 }

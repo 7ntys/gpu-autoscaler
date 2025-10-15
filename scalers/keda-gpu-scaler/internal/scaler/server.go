@@ -3,6 +3,7 @@ package scaler
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"strconv"
 
@@ -16,11 +17,12 @@ import (
 // ExternalScalerServer implements KEDA's ExternalScaler gRPC service.
 type ExternalScalerServer struct {
 	externalscaler.UnimplementedExternalScalerServer
+	logger *slog.Logger
 }
 
 // NewServer constructs a new ExternalScalerServer.
-func NewServer() *ExternalScalerServer {
-	return &ExternalScalerServer{}
+func NewServer(logger *slog.Logger) *ExternalScalerServer {
+	return &ExternalScalerServer{logger: logger}
 }
 
 // IsActive determines if the scaler should be active based on the configured query.
@@ -33,7 +35,7 @@ func (s *ExternalScalerServer) IsActive(ctx context.Context, ref *externalscaler
 	if ref == nil || ref.ScalerMetadata == nil {
 		return nil, status.Error(codes.InvalidArgument, "missing scaled object reference or metadata")
 	}
-
+	s.logger.Info("Building querier from metadata","metadata", ref.ScalerMetadata)
 	querier, err := buildQuerierFromMetadata(ref.ScalerMetadata)
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
@@ -57,7 +59,7 @@ func (s *ExternalScalerServer) GetMetricSpec(ctx context.Context, ref *externals
 	if ref == nil {
 		return nil, status.Error(codes.InvalidArgument, "missing scaled object reference")
 	}
-
+	s.logger.Info("Building metric spec from metadata","metadata", ref.ScalerMetadata)
 	metricName := ref.ScalerMetadata["metricName"]
 	if metricName == "" {
 		metricName = "gpu_external_metric"
@@ -81,7 +83,7 @@ func (s *ExternalScalerServer) GetMetrics(ctx context.Context, req *externalscal
 	if req == nil || req.ScaledObjectRef == nil || req.ScaledObjectRef.ScalerMetadata == nil {
 		return nil, status.Error(codes.InvalidArgument, "missing request or metadata")
 	}
-
+	s.logger.Info("Building metric spec from metadata","metadata", req.ScaledObjectRef.ScalerMetadata)
 	metricName := req.MetricName
 	if metricName == "" {
 		metricName = req.ScaledObjectRef.ScalerMetadata["metricName"]
@@ -109,14 +111,14 @@ func (s *ExternalScalerServer) GetMetrics(ctx context.Context, req *externalscal
 
 // StartServer starts a gRPC server that serves the ExternalScaler service on the given address.
 // Example listenAddr: ":8080" or "0.0.0.0:8080".
-func StartServer(ctx context.Context, listenAddr string) error {
+func StartServer(ctx context.Context, listenAddr string, logger *slog.Logger) error {
 	l, err := net.Listen("tcp", listenAddr)
 	if err != nil {
 		return err
 	}
 
 	grpcServer := grpc.NewServer()
-	externalscaler.RegisterExternalScalerServer(grpcServer, NewServer())
+	externalscaler.RegisterExternalScalerServer(grpcServer, NewServer(logger))
 
 	// Stop gracefully on context cancellation.
 	go func() {
@@ -141,7 +143,11 @@ func buildQuerierFromMetadata(md map[string]string) (prominternal.Querier, error
 	if query == "" {
 		return nil, errors.New("missing metadata: query")
 	}
-	return prominternal.NewClient(promURL, query)
+	timeout := parseFloatDefault(md["timeout"], 5)
+	if timeout == 0 {
+		timeout = 5
+	}
+	return prominternal.NewClient(promURL, query,timeout)
 }
 
 func parseFloatDefault(s string, def float64) float64 {
