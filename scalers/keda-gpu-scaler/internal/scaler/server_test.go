@@ -1,12 +1,14 @@
 package scaler
 
 import (
-	"context"
-	"net/http"
-	"net/http/httptest"
-	"testing"
+    "context"
+    "io"
+    "log/slog"
+    "net/http"
+    "net/http/httptest"
+    "testing"
 
-	"github.com/kedacore/keda/v2/pkg/scalers/externalscaler"
+    "github.com/kedacore/keda/v2/pkg/scalers/externalscaler"
 )
 
 // mockPrometheusServer crée un serveur HTTP de test qui simule Prometheus
@@ -22,13 +24,13 @@ func mockPrometheusServer(t *testing.T, response string) *httptest.Server {
 }
 
 func TestIsActive(t *testing.T) {
-	tests := []struct {
-		name           string
-		metadata       map[string]string
-		promResponse   string
-		expectedActive bool
-		expectedError  bool
-	}{
+    tests := []struct {
+        name           string
+        metadata       map[string]string
+        promResponse   string
+        expectedActive bool
+        expectedError  bool
+    }{
 		{
 			name: "active when value above threshold",
 			metadata: map[string]string{
@@ -36,7 +38,7 @@ func TestIsActive(t *testing.T) {
 				"query":               "gpu_utilization",
 				"activationThreshold": "50",
 			},
-			promResponse:   `{"status":"success","data":{"resultType":"vector","result":[{"value":[1234567890,"75"]}]}}`,
+            promResponse:   `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1234567890,"75"]}]}}`,
 			expectedActive: true,
 			expectedError:  false,
 		},
@@ -47,7 +49,7 @@ func TestIsActive(t *testing.T) {
 				"query":               "gpu_utilization",
 				"activationThreshold": "50",
 			},
-			promResponse:   `{"status":"success","data":{"resultType":"vector","result":[{"value":[1234567890,"25"]}]}}`,
+            promResponse:   `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1234567890,"25"]}]}}`,
 			expectedActive: false,
 			expectedError:  false,
 		},
@@ -68,8 +70,19 @@ func TestIsActive(t *testing.T) {
 			promResponse:   "",
 			expectedActive: false,
 			expectedError:  true,
-		},
-	}
+        },
+        {
+            name: "no data treated as inactive",
+            metadata: map[string]string{
+                "prometheusUrl":       "MOCK_URL",
+                "query":               "gpu_utilization",
+                "activationThreshold": "1",
+            },
+            promResponse:   `{"status":"success","data":{"resultType":"vector","result":[]}}`,
+            expectedActive: false,
+            expectedError:  false,
+        },
+    }
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -79,8 +92,8 @@ func TestIsActive(t *testing.T) {
 				defer mockServer.Close()
 				tt.metadata["prometheusUrl"] = mockServer.URL
 			}
-
-			server := NewServer()
+            logger := slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelDebug}))
+            server := NewServer(logger)
 			ref := &externalscaler.ScaledObjectRef{
 				Name:           "test-scaler",
 				Namespace:      "default",
@@ -134,7 +147,8 @@ func TestGetMetricSpec(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			server := NewServer()
+            logger := slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelDebug}))
+            server := NewServer(logger)
 			ref := &externalscaler.ScaledObjectRef{
 				Name:           "test-scaler",
 				Namespace:      "default",
@@ -162,14 +176,14 @@ func TestGetMetricSpec(t *testing.T) {
 }
 
 func TestGetMetrics(t *testing.T) {
-	tests := []struct {
-		name          string
-		metadata      map[string]string
-		metricName    string
-		promResponse  string
-		expectedValue int64
-		expectedError bool
-	}{
+    tests := []struct {
+        name          string
+        metadata      map[string]string
+        metricName    string
+        promResponse  string
+        expectedValue int64
+        expectedError bool
+    }{
 		{
 			name: "successful metric retrieval",
 			metadata: map[string]string{
@@ -178,7 +192,7 @@ func TestGetMetrics(t *testing.T) {
 				"metricName":    "gpu_util",
 			},
 			metricName:    "gpu_util",
-			promResponse:  `{"status":"success","data":{"resultType":"vector","result":[{"value":[1234567890,"85.5"]}]}}`,
+            promResponse:  `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1234567890,"85.5"]}]}}`,
 			expectedValue: 85,
 			expectedError: false,
 		},
@@ -192,8 +206,19 @@ func TestGetMetrics(t *testing.T) {
 			promResponse:  `{"status":"success","data":{"resultType":"scalar","result":[1234567890,"42"]}}`,
 			expectedValue: 42,
 			expectedError: false,
-		},
-	}
+        },
+        {
+            name: "no data returns zero",
+            metadata: map[string]string{
+                "prometheusUrl": "MOCK_URL",
+                "query":         "avg(DCGM_FI_DEV_GPU_UTIL)",
+            },
+            metricName:    "",
+            promResponse:  `{"status":"success","data":{"resultType":"vector","result":[]}}`,
+            expectedValue: 0,
+            expectedError: false,
+        },
+    }
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -201,8 +226,9 @@ func TestGetMetrics(t *testing.T) {
 			defer mockServer.Close()
 			tt.metadata["prometheusUrl"] = mockServer.URL
 
-			server := NewServer()
-			req := &externalscaler.GetMetricsRequest{
+            logger := slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelDebug}))
+            server := NewServer(logger)
+        req := &externalscaler.GetMetricsRequest{
 				ScaledObjectRef: &externalscaler.ScaledObjectRef{
 					Name:           "test-scaler",
 					Namespace:      "default",

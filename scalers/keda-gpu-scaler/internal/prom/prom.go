@@ -1,9 +1,9 @@
 package prom
 
 import (
-	"context"
-	"errors"
-	"time"
+    "context"
+    "errors"
+    "time"
 
 	promapi "github.com/prometheus/client_golang/api"
 	v1 "github.com/prometheus/client_golang/api/prometheus/v1"
@@ -11,7 +11,7 @@ import (
 )
 
 type Querier interface {
-	QueryScalar(ctx context.Context) (float64, error)
+    QueryScalar(ctx context.Context) (float64, error)
 }
 
 type Client struct {
@@ -19,6 +19,10 @@ type Client struct {
 	query string
 	timeout time.Duration
 }
+
+// ErrNoData is returned when Prometheus responds successfully but there is no
+// sample/value for the given query at the requested time.
+var ErrNoData = errors.New("prom: no_data")
 
 func NewClient(promURL, query string, timeout float64) (*Client, error) {
 
@@ -52,19 +56,20 @@ func (c *Client) QueryScalar(ctx context.Context) (float64, error) {
 		return 0, err
 	}
 
-	if len(warnings) > 0 {
-	}
+    if len(warnings) > 0 {
+        // Intentionally ignore warnings in the client; callers may log them.
+    }
 
 	switch v := val.(type) {
-	case model.Vector:
-		if len(v) == 0 {
-			return 0, errors.New("no value found")
-		} else {
-			return float64(v[0].Value), nil
-		}
-	case *model.Scalar:
-		return float64(v.Value), nil
-	default:
-		return 0, errors.New("invalid value type")
-	}
+    case model.Vector:
+        if len(v) == 0 {
+            return 0, ErrNoData
+        } else {
+            return float64(v[0].Value), nil
+        }
+    case *model.Scalar:
+        return float64(v.Value), nil
+    default:
+        return 0, ErrNoData
+    }
 }

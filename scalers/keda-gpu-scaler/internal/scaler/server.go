@@ -41,10 +41,14 @@ func (s *ExternalScalerServer) IsActive(ctx context.Context, ref *externalscaler
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
-	value, err := querier.QueryScalar(ctx)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
+    value, err := querier.QueryScalar(ctx)
+    if err != nil {
+        if errors.Is(err, prominternal.ErrNoData) {
+            s.logger.Warn("No data found", "no_data", true)
+            return &externalscaler.IsActiveResponse{Result: false}, nil
+        }
+        return nil, status.Error(codes.Internal, err.Error())
+    }
 
 	threshold := parseFloatDefault(ref.ScalerMetadata["activationThreshold"], 0)
 	return &externalscaler.IsActiveResponse{Result: value > threshold}, nil
@@ -97,10 +101,19 @@ func (s *ExternalScalerServer) GetMetrics(ctx context.Context, req *externalscal
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
-	value, err := querier.QueryScalar(ctx)
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
-	}
+    value, err := querier.QueryScalar(ctx)
+    if err != nil {
+        if errors.Is(err, prominternal.ErrNoData) {
+            s.logger.Warn("No data found", "no_data", true)
+            // Map no-data to a valid response with value 0 to keep KEDA stable.
+            return &externalscaler.GetMetricsResponse{
+                MetricValues: []*externalscaler.MetricValue{
+                    {MetricName: metricName, MetricValue: 0},
+                },
+            }, nil
+        }
+        return nil, status.Error(codes.Internal, err.Error())
+    }
 
 	return &externalscaler.GetMetricsResponse{
 		MetricValues: []*externalscaler.MetricValue{

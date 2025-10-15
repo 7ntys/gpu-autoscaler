@@ -10,3 +10,4 @@ infra/orchestrator/ansible/inventory/hosts.ini
 infra/hypervisor/ansible/inventory/hosts.ini
 scalers/keda-gpu-scaler/.gocache
 scalers/keda-gpu-scaler/.gomodcache
+scalers/keda-gpu-scaler/.gotmp

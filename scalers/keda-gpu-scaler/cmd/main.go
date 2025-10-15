@@ -33,8 +33,8 @@ func main() {
 	sigc := make(chan os.Signal, 1)
 	signal.Notify(sigc, os.Interrupt, syscall.SIGTERM)
 	go func() {
-		<-sigc
-		logger.Info("Received signal to stop server","signal", sigc)
+		sig := <-sigc
+		logger.Info("Received signal to stop server","signal", sig.String())
 		cancel()
 	}()
 	defer signal.Stop(sigc)
