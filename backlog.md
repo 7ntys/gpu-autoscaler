@@ -96,7 +96,7 @@
 - **Dependencies**: AUTOSCALER-4, AUTOSCALER-6, AUTOSCALER-7.
 - **Notes**: Capture open questions and follow-up experiments for future backlog grooming.
 
-## AUTOSCALER-9 — Local Observability Stack
+## AUTOSCALER-9 — Local Observability Stack [DONE]
 - **Context**: Provide a zero‑GPU, cross‑platform (incl. Mac M1) way to run Prometheus/Grafana locally and generate synthetic metrics to exercise the scaler.
 - **Scope**:
   - Add `docker-compose` with Prometheus + Grafana + (optional) Pushgateway.
