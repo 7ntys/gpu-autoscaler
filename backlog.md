@@ -95,3 +95,83 @@
   - Report clearly compares strategies and highlights trade-offs.
 - **Dependencies**: AUTOSCALER-4, AUTOSCALER-6, AUTOSCALER-7.
 - **Notes**: Capture open questions and follow-up experiments for future backlog grooming.
+
+## AUTOSCALER-9 — Local Observability Stack
+- **Context**: Provide a zero‑GPU, cross‑platform (incl. Mac M1) way to run Prometheus/Grafana locally and generate synthetic metrics to exercise the scaler.
+- **Scope**:
+  - Add `docker-compose` with Prometheus + Grafana + (optional) Pushgateway.
+  - Supply Prometheus config scraping itself and exposing simple test queries (e.g., `vector(42)`) and a synthetic exporter job.
+  - Include a convenience script to bring the stack up/down and a minimal dashboard.
+- **Acceptance**:
+  - `docker compose up -d` exposes Prometheus at `http://localhost:9090` and Grafana at `http://localhost:3000`.
+  - Queries like `42`, `vector(1)`, synthetic metrics are readable.
+- **Dependencies**: AUTOSCALER-1.
+- **Notes**: DCGM Exporter won’t run on Mac; use synthetic metrics or Pushgateway for local tests.
+
+## AUTOSCALER-10 — Local Kafka + Flink Sandbox
+- **Context**: Stand up a small demand stack to prototype “backlog/lag” signals without a full cluster.
+- **Scope**:
+  - Add `docker-compose` with Kafka (single broker) and Flink (jobmanager + taskmanager).
+  - Provide a sample Flink job (or Python producer) that writes/reads a topic to create controllable lag.
+  - Document ports and quick commands to produce load.
+- **Acceptance**:
+  - Kafka topic can be produced/consumed locally; Flink UI is reachable.
+  - A script can increase/decrease lag on demand.
+- **Dependencies**: none.
+- **Notes**: Keep ARM64‑friendly images; prefer Bitnami images for multi‑arch.
+
+## AUTOSCALER-11 — Kind Cluster + KEDA Bootstrap
+- **Context**: End‑to‑end integration path on a local Kubernetes cluster.
+- **Scope**:
+  - Scripts to `kind create cluster --name autoscaler-dev` and install KEDA via Helm.
+  - Deploy external scaler container and Service; configure RBAC minimally.
+  - Provide `ScaledObject` manifest referencing the scaler using simple PromQL queries.
+- **Acceptance**:
+  - Fresh kind cluster comes up; KEDA and scaler pods are Ready.
+  - `ScaledObject` reconciles and scaler gRPC endpoints are invoked by KEDA.
+- **Dependencies**: AUTOSCALER-3, AUTOSCALER-9.
+- **Notes**: Use synthetic Prometheus metrics instead of DCGM for kind.
+
+## AUTOSCALER-12 — Synthetic GPU Metrics Generator
+- **Context**: Emulate GPU utilization curves to validate scaling without real GPUs.
+- **Scope**:
+  - Add a tiny metrics generator (Go/Node) exporting a `/metrics` endpoint or pushing to Pushgateway.
+  - Configurable patterns: steady, sine wave, spikes; TTL to simulate no‑data.
+  - Wire Prometheus scrape config to ingest these metrics.
+- **Acceptance**:
+  - Prometheus shows generated series; KEDA scaler reads and reacts according to thresholds.
+- **Dependencies**: AUTOSCALER-9, AUTOSCALER-11.
+- **Notes**: Gate generator with an env var so it’s optional in demos.
+
+## AUTOSCALER-13 — Helm Charts (Umbrella)
+- **Context**: One command to deploy scaler + demo stack.
+- **Scope**:
+  - Create a `charts/` workspace: subcharts for scaler, synthetic metrics, optional Kafka/Flink, Prometheus/Grafana (or dependencies).
+  - Values for dev vs demo; image tags and resources configurable.
+- **Acceptance**:
+  - `helm install autoscaler ./charts/autoscaler` deploys and becomes Ready on kind.
+  - Scaling behavior observable via Grafana dashboard.
+- **Dependencies**: AUTOSCALER-9, AUTOSCALER-11, AUTOSCALER-12.
+- **Notes**: Keep manifests minimal; prefer upstream charts as dependencies where possible.
+
+## AUTOSCALER-14 — Developer UX & Make Targets
+- **Context**: Streamline local workflows so newcomers can run everything quickly.
+- **Scope**:
+  - Add `Makefile` targets: `run`, `test`, `lint`, `smoke`, `compose-up/down`, `kind-up/down`, `helm-install/uninstall`.
+  - Wrap smoke tests (`tests/grpc-smoke/scenarios.sh`) and add environment checks.
+- **Acceptance**:
+  - `make smoke` runs end‑to‑end against local Prometheus and prints concise results.
+  - `make kind-up && make helm-install` deploys the demo reliably.
+- **Dependencies**: AUTOSCALER-3, AUTOSCALER-9, AUTOSCALER-11.
+- **Notes**: Support ARM64 (Mac M1) and Linux; avoid platform‑specific tooling.
+
+## AUTOSCALER-15 — Demand Signal Integration (Kafka Lag)
+- **Context**: Introduce a real demand signal into the scaler logic for hybrid decisions.
+- **Scope**:
+  - Extend metadata to accept `demandQuery` (PromQL over Kafka exporter or custom metric) and combine with GPU query.
+  - Add simple policies (AND/OR, weights) and a cooldown knob.
+  - Tests for demand‑only and mixed scenarios; update docs.
+- **Acceptance**:
+  - Table‑driven tests pass for hybrid cases; smoke demo can toggle lag to affect scaling.
+- **Dependencies**: AUTOSCALER-4, AUTOSCALER-10, AUTOSCALER-11.
+- **Notes**: Start with PromQL lag (e.g., `kafka_consumergroup_lag`) to avoid bundling client libs.

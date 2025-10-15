@@ -74,16 +74,19 @@ A potential future extension may explore **node right-sizing** or **predictive n
 
 ## **Technical Stack**
 
-| Component                  | Purpose                                                                 |
-| -------------------------- | ----------------------------------------------------------------------- |
-| **Kubernetes (kubeadm)**   | Cluster orchestration and infrastructure control                        |
-| **NVIDIA GPU Operator**    | Automates GPU driver and runtime management                             |
-| **DCGM Exporter**          | Exposes GPU metrics (utilization, memory, power, etc.) to Prometheus    |
-| **KEDA**                   | Event-driven autoscaling based on external metrics (Prometheus + Kafka) |
-| **Kafka + Flink**          | Streaming and batch data ingestion and processing                       |
-| **PyTorch**                | AI model training and inference workloads                               |
-| **KServe + NVIDIA Triton** | Scalable model serving with dynamic batching                            |
-| **Prometheus + Grafana**   | Monitoring and observability dashboards                                 |
+| Component                        | Purpose                                                                          |
+| -------------------------------- | -------------------------------------------------------------------------------- |
+| **Kubernetes (kubeadm, kind)**   | Cluster orchestration; kind for local dev, kubeadm for bare‑metal                |
+| **Helm**                         | Kubernetes packaging and deployment (umbrella chart)                             |
+| **NVIDIA GPU Operator**          | Automates GPU driver and runtime management                                      |
+| **DCGM Exporter**                | Exposes GPU metrics (utilization, memory, power, etc.) to Prometheus             |
+| **KEDA**                         | Event-driven autoscaling based on external metrics (Prometheus + Kafka)          |
+| **Kafka + Flink**                | Streaming and batch data ingestion and processing                                |
+| **Strimzi (Kafka Operator)**     | Manages Kafka on Kubernetes (optional for prod-like setups)                      |
+| **Flink K8s Operator**           | Manages Flink deployments and jobs on Kubernetes (optional)                      |
+| **MetalLB + NGINX Ingress**      | Bare‑metal LoadBalancer IPs and HTTP ingress routing                             |
+| **KServe + NVIDIA Triton**       | Scalable model serving with dynamic batching                                     |
+| **Prometheus + Grafana**         | Monitoring and observability dashboards                                          |
 
 ---
 
@@ -172,3 +175,17 @@ Rather than scaling hardware, the system focuses on **intelligent orchestration 
 - Notes:
   - Metadata keys: `prometheusUrl`, `query`, `timeout`, `activationThreshold`, `metricName`, `targetSize`.
   - The scaler maps Prometheus “no data” to stable responses: `IsActive=false`, `GetMetrics=0`.
+
+---
+
+Quick install references
+- Kind (dev): `kind create cluster --name autoscaler-dev --config infra/kind/cluster.yaml`
+- Helm repos: kedacore, prometheus-community (see `docs/deploy.md`).
+- Helm install: `helm upgrade --install autoscaler charts/autoscaler -f charts/autoscaler/values-dev-kind.yaml`
+
+Repository pointers
+- Scaler source: `scalers/keda-gpu-scaler/`.
+- gRPC smoke tests: `scalers/keda-gpu-scaler/tests/grpc-smoke/` (see `scenarios.sh`).
+- Helm workspace: `charts/`.
+- Kind config: `infra/kind/`.
+- Deployment docs: `docs/deploy.md`.

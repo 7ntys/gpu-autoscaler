@@ -1,0 +1,22 @@
+# Dev profile (kind)
+
+keda:
+  enabled: true
+
+observability:
+  enabled: true
+
+scaler:
+  image:
+    repository: autoscaler
+    tag: dev
+  env:
+    ENV: dev
+    START_ADDR: ":8080"
+
+exampleScaledObject:
+  enabled: false # enable after you deploy a target Deployment to scale
+  metadata:
+    prometheusUrl: http://kube-prometheus-stack-prometheus.default:9090 # verify svc name/namespace
+    query: vector(1) # replace with a meaningful query later
+
