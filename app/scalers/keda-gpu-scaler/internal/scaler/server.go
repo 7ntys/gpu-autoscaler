@@ -156,7 +156,17 @@ func (s *ExternalScalerServer) GetMetrics(ctx context.Context, req *externalscal
 	if req == nil || req.ScaledObjectRef == nil || req.ScaledObjectRef.ScalerMetadata == nil {
 		return nil, status.Error(codes.InvalidArgument, "missing request or metadata")
 	}
-	ph, to, qh := redactMeta(req.ScaledObjectRef.ScalerMetadata)
+	cfg, err := parseConfig(req.ScaledObjectRef.ScalerMetadata)
+	if err != nil {
+		return nil, err
+	}
+
+	data, _, err := queryMetrics(ctx, cfg.promURL, cfg.timeoutSec, cfg.metrics)
+
+	if err != nil {
+		return nil, err
+	}
+
 	metricName := req.MetricName
 	if metricName == "" {
 		metricName = req.ScaledObjectRef.ScalerMetadata["metricName"]
@@ -164,25 +174,17 @@ func (s *ExternalScalerServer) GetMetrics(ctx context.Context, req *externalscal
 			metricName = "gpu_external_metric"
 		}
 	}
-	s.logger.Info("GetMetrics metadata", "prom_host", ph, "timeout_sec", to, "metric", metricName, "query_hash", qh)
+	res, err := evaluatePolicy(cfg, data)
 
-	querier, err := buildQuerierFromMetadata(req.ScaledObjectRef.ScalerMetadata)
 	if err != nil {
-		return nil, status.Error(codes.InvalidArgument, err.Error())
+		return nil, err
 	}
 
-	value, err := querier.QueryScalar(ctx)
-	if err != nil {
-		if errors.Is(err, prominternal.ErrNoData) {
-			s.logger.Warn("No data found", "no_data", true)
-			// Map no-data to a valid response with value 0 to keep KEDA stable.
-			return &externalscaler.GetMetricsResponse{
-				MetricValues: []*externalscaler.MetricValue{
-					{MetricName: metricName, MetricValue: 0},
-				},
-			}, nil
-		}
-		return nil, status.Error(codes.Internal, err.Error())
+	var value float64
+	if cfg.policy == "weighted" {
+		value = res.Score
+	} else {
+		value = res.MaxValue
 	}
 
 	return &externalscaler.GetMetricsResponse{
@@ -190,6 +192,7 @@ func (s *ExternalScalerServer) GetMetrics(ctx context.Context, req *externalscal
 			{MetricName: metricName, MetricValue: int64(value)},
 		},
 	}, nil
+
 }
 
 // StartServer starts a gRPC server that serves the ExternalScaler service on the given address.
