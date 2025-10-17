@@ -39,24 +39,13 @@ func (s *ExternalScalerServer) IsActive(ctx context.Context, ref *externalscaler
 	if ref == nil || ref.ScalerMetadata == nil {
 		return nil, status.Error(codes.InvalidArgument, "missing scaled object reference or metadata")
 	}
-	ph, to, qh := redactMeta(ref.ScalerMetadata)
-	s.logger.Info("IsActive metadata", "prom_host", ph, "timeout_sec", to, "query_hash", qh)
-	querier, err := buildQuerierFromMetadata(ref.ScalerMetadata)
+	cfg, err := parseConfig(ref.ScalerMetadata)
 	if err != nil {
-		return nil, status.Error(codes.InvalidArgument, err.Error())
+		return nil, err
 	}
-
-	value, err := querier.QueryScalar(ctx)
-	if err != nil {
-		if errors.Is(err, prominternal.ErrNoData) {
-			s.logger.Warn("No data found", "no_data", true)
-			return &externalscaler.IsActiveResponse{Result: false}, nil
-		}
-		return nil, status.Error(codes.Internal, err.Error())
-	}
-
-	threshold := parseFloatDefault(ref.ScalerMetadata["activationThreshold"], 0)
-	return &externalscaler.IsActiveResponse{Result: value > threshold}, nil
+	
+	
+	
 }
 
 // GetMetricSpec returns the metric name and target that KEDA should use.

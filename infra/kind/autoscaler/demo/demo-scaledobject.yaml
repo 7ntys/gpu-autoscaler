@@ -14,12 +14,12 @@ spec:
       metadata:
         scalerAddress: keda-gpu-scaler.autoscaler.svc:8080
         prometheusUrl: http://prometheus.observability.svc:9090
-        query: vector(60)
+        policy: "weighted"
         activationThreshold: "50"
         metricName: demo_metric
         targetSize: "1"
-        timeoutSec: "5"
-        policy: "weighted"
-        demandQuery: vector(40)
-        weightGpu: "0.7"
-        weightDemand: "0.3"
+        timeout: "5"
+        metric.gpu.query: vector(60)
+        metric.gpu.weight: "0.7"
+        metric.demand.query: vector(40)
+        metric.demand.weight: "0.3"
