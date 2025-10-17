@@ -72,7 +72,6 @@ func evaluatePolicy(cfg Config, values map[string]float64) (PolicyResult, error)
 		val := values[metric.Name]
 		res.MaxValue = max(res.MaxValue, val)
 		if val > thr {
-			thr = val
 			anyAbove = true
 		} else {
 			allAbove = false

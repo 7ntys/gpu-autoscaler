@@ -1,121 +1,170 @@
 package scaler
 
 import (
-    "context"
-    "io"
-    "log/slog"
-    "net/http"
-    "net/http/httptest"
-    "testing"
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"testing"
 
-    "github.com/kedacore/keda/v2/pkg/scalers/externalscaler"
+	"github.com/kedacore/keda/v2/pkg/scalers/externalscaler"
 )
 
-// mockPrometheusServer crée un serveur HTTP de test qui simule Prometheus
-func mockPrometheusServer(t *testing.T, response string) *httptest.Server {
+// mockPrometheusServer creates an httptest server that returns canned responses per query.
+func mockPrometheusServer(t *testing.T, responses map[string]string) *httptest.Server {
+	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/query" {
-			t.Errorf("Expected path /api/v1/query, got %s", r.URL.Path)
+			t.Fatalf("expected path /api/v1/query, got %s", r.URL.Path)
+		}
+		if err := r.ParseForm(); err != nil {
+			t.Fatalf("failed to parse form: %v", err)
+		}
+		query := r.FormValue("query")
+		resp, ok := responses[query]
+		if !ok {
+			t.Fatalf("unexpected query received: %s", query)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte(response))
+		_, _ = w.Write([]byte(resp))
 	}))
 }
 
+func copyMetadata(src map[string]string) map[string]string {
+	dst := make(map[string]string, len(src))
+	for k, v := range src {
+		dst[k] = v
+	}
+	return dst
+}
+
 func TestIsActive(t *testing.T) {
-    tests := []struct {
-        name           string
-        metadata       map[string]string
-        promResponse   string
-        expectedActive bool
-        expectedError  bool
-    }{
+	tests := []struct {
+		name           string
+		metadata       map[string]string
+		responses      map[string]string
+		expectedActive bool
+		expectedError  bool
+	}{
 		{
 			name: "active when value above threshold",
 			metadata: map[string]string{
-				"prometheusUrl":       "MOCK_URL",
-				"query":               "gpu_utilization",
+				"prometheusUrl":       "http://MOCK",
 				"activationThreshold": "50",
+				"metric.gpu.query":    "gpu_util",
 			},
-            promResponse:   `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1234567890,"75"]}]}}`,
+			responses: map[string]string{
+				"gpu_util": `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1234567890,"75"]}]}}`,
+			},
 			expectedActive: true,
-			expectedError:  false,
 		},
 		{
 			name: "inactive when value below threshold",
 			metadata: map[string]string{
-				"prometheusUrl":       "MOCK_URL",
-				"query":               "gpu_utilization",
+				"prometheusUrl":       "http://MOCK",
 				"activationThreshold": "50",
+				"metric.gpu.query":    "gpu_util",
 			},
-            promResponse:   `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1234567890,"25"]}]}}`,
+			responses: map[string]string{
+				"gpu_util": `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1234567890,"25"]}]}}`,
+			},
 			expectedActive: false,
-			expectedError:  false,
 		},
 		{
 			name: "error on missing prometheusUrl",
 			metadata: map[string]string{
-				"query": "gpu_utilization",
+				"metric.gpu.query": "gpu_util",
 			},
-			promResponse:   "",
-			expectedActive: false,
-			expectedError:  true,
+			expectedError: true,
 		},
 		{
-			name: "error on missing query",
+			name: "missing metric query returns inactive without error",
 			metadata: map[string]string{
 				"prometheusUrl": "http://localhost:9090",
 			},
-			promResponse:   "",
 			expectedActive: false,
-			expectedError:  true,
-        },
-        {
-            name: "no data treated as inactive",
-            metadata: map[string]string{
-                "prometheusUrl":       "MOCK_URL",
-                "query":               "gpu_utilization",
-                "activationThreshold": "1",
-            },
-            promResponse:   `{"status":"success","data":{"resultType":"vector","result":[]}}`,
-            expectedActive: false,
-            expectedError:  false,
-        },
-    }
+			expectedError:  false,
+		},
+		{
+			name: "no data treated as inactive",
+			metadata: map[string]string{
+				"prometheusUrl":       "http://MOCK",
+				"activationThreshold": "1",
+				"metric.gpu.query":    "gpu_util",
+			},
+			responses: map[string]string{
+				"gpu_util": `{"status":"success","data":{"resultType":"vector","result":[]}}`,
+			},
+			expectedActive: false,
+		},
+		{
+			name: "weighted policy active",
+			metadata: map[string]string{
+				"prometheusUrl":        "http://MOCK",
+				"policy":               "weighted",
+				"activationThreshold":  "50",
+				"metric.gpu.query":     "gpu_q",
+				"metric.gpu.weight":    "0.7",
+				"metric.demand.query":  "demand_q",
+				"metric.demand.weight": "0.3",
+			},
+			responses: map[string]string{
+				"gpu_q":    `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[0,"60"]}]}}`,
+				"demand_q": `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[0,"40"]}]}}`,
+			},
+			expectedActive: true,
+		},
+		{
+			name: "weighted policy inactive",
+			metadata: map[string]string{
+				"prometheusUrl":        "http://MOCK",
+				"policy":               "weighted",
+				"activationThreshold":  "90",
+				"metric.gpu.query":     "gpu_q",
+				"metric.gpu.weight":    "0.7",
+				"metric.demand.query":  "demand_q",
+				"metric.demand.weight": "0.3",
+			},
+			responses: map[string]string{
+				"gpu_q":    `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[0,"60"]}]}}`,
+				"demand_q": `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[0,"40"]}]}}`,
+			},
+			expectedActive: false,
+		},
+	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var mockServer *httptest.Server
-			if tt.promResponse != "" {
-				mockServer = mockPrometheusServer(t, tt.promResponse)
-				defer mockServer.Close()
-				tt.metadata["prometheusUrl"] = mockServer.URL
+			metadata := copyMetadata(tt.metadata)
+			var srv *httptest.Server
+			if tt.responses != nil {
+				srv = mockPrometheusServer(t, tt.responses)
+				defer srv.Close()
+				metadata["prometheusUrl"] = srv.URL
 			}
-            logger := slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelDebug}))
-            server := NewServer(logger)
+
+			logger := slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			server := NewServer(logger)
 			ref := &externalscaler.ScaledObjectRef{
 				Name:           "test-scaler",
 				Namespace:      "default",
-				ScalerMetadata: tt.metadata,
+				ScalerMetadata: metadata,
 			}
 
 			resp, err := server.IsActive(context.Background(), ref)
-
 			if tt.expectedError {
 				if err == nil {
-					t.Errorf("Expected error but got none")
+					t.Fatalf("expected error but got none")
 				}
 				return
 			}
-
 			if err != nil {
-				t.Errorf("Unexpected error: %v", err)
-				return
+				t.Fatalf("unexpected error: %v", err)
 			}
-
 			if resp.Result != tt.expectedActive {
-				t.Errorf("Expected active=%v, got %v", tt.expectedActive, resp.Result)
+				t.Fatalf("expected active=%v, got %v", tt.expectedActive, resp.Result)
 			}
 		})
 	}
@@ -147,12 +196,12 @@ func TestGetMetricSpec(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-            logger := slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelDebug}))
-            server := NewServer(logger)
+			logger := slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			server := NewServer(logger)
 			ref := &externalscaler.ScaledObjectRef{
 				Name:           "test-scaler",
 				Namespace:      "default",
-				ScalerMetadata: tt.metadata,
+				ScalerMetadata: copyMetadata(tt.metadata),
 			}
 
 			resp, err := server.GetMetricSpec(context.Background(), ref)
@@ -176,87 +225,114 @@ func TestGetMetricSpec(t *testing.T) {
 }
 
 func TestGetMetrics(t *testing.T) {
-    tests := []struct {
-        name          string
-        metadata      map[string]string
-        metricName    string
-        promResponse  string
-        expectedValue int64
-        expectedError bool
-    }{
+	tests := []struct {
+		name          string
+		metadata      map[string]string
+		metricName    string
+		responses     map[string]string
+		expectedValue int64
+		expectedError bool
+	}{
 		{
 			name: "successful metric retrieval",
 			metadata: map[string]string{
-				"prometheusUrl": "MOCK_URL",
-				"query":         "avg(DCGM_FI_DEV_GPU_UTIL)",
-				"metricName":    "gpu_util",
+				"prometheusUrl":    "http://MOCK",
+				"metric.gpu.query": "avg(DCGM_FI_DEV_GPU_UTIL)",
+				"metricName":       "gpu_util",
 			},
-			metricName:    "gpu_util",
-            promResponse:  `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1234567890,"85.5"]}]}}`,
+			metricName: "gpu_util",
+			responses: map[string]string{
+				"avg(DCGM_FI_DEV_GPU_UTIL)": `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[1234567890,"85.5"]}]}}`,
+			},
 			expectedValue: 85,
-			expectedError: false,
 		},
 		{
 			name: "scalar response type",
 			metadata: map[string]string{
-				"prometheusUrl": "MOCK_URL",
-				"query":         "scalar(avg(DCGM_FI_DEV_GPU_UTIL))",
+				"prometheusUrl":    "http://MOCK",
+				"metric.gpu.query": "scalar(avg(DCGM_FI_DEV_GPU_UTIL))",
 			},
-			metricName:    "",
-			promResponse:  `{"status":"success","data":{"resultType":"scalar","result":[1234567890,"42"]}}`,
+			responses: map[string]string{
+				"scalar(avg(DCGM_FI_DEV_GPU_UTIL))": `{"status":"success","data":{"resultType":"scalar","result":[1234567890,"42"]}}`,
+			},
 			expectedValue: 42,
+		},
+		{
+			name: "no data returns zero",
+			metadata: map[string]string{
+				"prometheusUrl":    "http://MOCK",
+				"metric.gpu.query": "avg(DCGM_FI_DEV_GPU_UTIL)",
+			},
+			responses: map[string]string{
+				"avg(DCGM_FI_DEV_GPU_UTIL)": `{"status":"success","data":{"resultType":"vector","result":[]}}`,
+			},
+			expectedValue: 0,
+		},
+		{
+			name: "weighted metric value",
+			metadata: map[string]string{
+				"prometheusUrl":        "http://MOCK",
+				"policy":               "weighted",
+				"metric.gpu.query":     "gpu_q",
+				"metric.gpu.weight":    "0.7",
+				"metric.demand.query":  "demand_q",
+				"metric.demand.weight": "0.3",
+			},
+			responses: map[string]string{
+				"gpu_q":    `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[0,"60"]}]}}`,
+				"demand_q": `{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[0,"40"]}]}}`,
+			},
+			expectedValue: 54,
+		},
+		{
+			name: "missing metric definition returns zero without error",
+			metadata: map[string]string{
+				"prometheusUrl": "http://MOCK",
+			},
+			expectedValue: 0,
 			expectedError: false,
-        },
-        {
-            name: "no data returns zero",
-            metadata: map[string]string{
-                "prometheusUrl": "MOCK_URL",
-                "query":         "avg(DCGM_FI_DEV_GPU_UTIL)",
-            },
-            metricName:    "",
-            promResponse:  `{"status":"success","data":{"resultType":"vector","result":[]}}`,
-            expectedValue: 0,
-            expectedError: false,
-        },
-    }
+		},
+	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mockServer := mockPrometheusServer(t, tt.promResponse)
-			defer mockServer.Close()
-			tt.metadata["prometheusUrl"] = mockServer.URL
+			metadata := copyMetadata(tt.metadata)
+			var srv *httptest.Server
+			if tt.responses != nil {
+				srv = mockPrometheusServer(t, tt.responses)
+				defer srv.Close()
+				metadata["prometheusUrl"] = srv.URL
+			}
 
-            logger := slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelDebug}))
-            server := NewServer(logger)
-        req := &externalscaler.GetMetricsRequest{
+			logger := slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			server := NewServer(logger)
+			req := &externalscaler.GetMetricsRequest{
 				ScaledObjectRef: &externalscaler.ScaledObjectRef{
 					Name:           "test-scaler",
 					Namespace:      "default",
-					ScalerMetadata: tt.metadata,
+					ScalerMetadata: metadata,
 				},
 				MetricName: tt.metricName,
 			}
 
 			resp, err := server.GetMetrics(context.Background(), req)
-
 			if tt.expectedError {
 				if err == nil {
-					t.Errorf("Expected error but got none")
+					t.Fatalf("expected error but got none")
 				}
 				return
 			}
-
 			if err != nil {
-				t.Errorf("Unexpected error: %v", err)
-				return
+				t.Fatalf("unexpected error: %v", err)
 			}
 
 			if len(resp.MetricValues) != 1 {
-				t.Fatalf("Expected 1 metric value, got %d", len(resp.MetricValues))
+				t.Fatalf("expected 1 metric value, got %d", len(resp.MetricValues))
 			}
 
-			if resp.MetricValues[0].MetricValue != tt.expectedValue {
-				t.Errorf("Expected value %d, got %d", tt.expectedValue, resp.MetricValues[0].MetricValue)
+			got := resp.MetricValues[0].MetricValue
+			if got != tt.expectedValue {
+				t.Fatalf("expected value %d, got %d", tt.expectedValue, got)
 			}
 		})
 	}
