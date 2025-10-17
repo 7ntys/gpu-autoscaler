@@ -43,9 +43,53 @@ func (s *ExternalScalerServer) IsActive(ctx context.Context, ref *externalscaler
 	if err != nil {
 		return nil, err
 	}
-	
-	
-	
+
+	data, _, err := queryMetrics(ctx, cfg.promURL, cfg.timeoutSec, cfg.metrics)
+
+	if err != nil {
+		return nil, err
+	}
+
+	res, err := evaluatePolicy(cfg, data)
+	if err != nil {
+		return nil, err
+	}
+	return &externalscaler.IsActiveResponse{Result: res.Active}, nil
+}
+
+type PolicyResult struct {
+	Active   bool
+	Score    float64
+	MaxValue float64
+}
+
+func evaluatePolicy(cfg Config, values map[string]float64) (PolicyResult, error) {
+	res := PolicyResult{Active: false, MaxValue: 0, Score: 0}
+	thr := cfg.activationThreshold
+	anyAbove, allAbove := false, true
+
+	for _, metric := range cfg.metrics {
+		val := values[metric.Name]
+		res.MaxValue = max(res.MaxValue, val)
+		if val > thr {
+			thr = val
+			anyAbove = true
+		} else {
+			allAbove = false
+		}
+		res.Score += metric.Weight * val
+	}
+	switch cfg.policy {
+	case "or":
+		res.Active = anyAbove
+	case "and":
+		res.Active = allAbove
+	case "weighted":
+		res.Active = res.Score > thr
+	default:
+		//
+	}
+	return res, nil
 }
 
 // GetMetricSpec returns the metric name and target that KEDA should use.
@@ -73,16 +117,16 @@ func (s *ExternalScalerServer) GetMetricSpec(ctx context.Context, ref *externals
 }
 
 // Iterate & query all the metrics needed
-func queryMetrics(ctx context.Context, promUrl string, timeoutSec float64, metrics map[string]string) (values map[string]float64, noData map[string]bool, err error) {
+func queryMetrics(ctx context.Context, promUrl string, timeoutSec float64, metrics []Metric) (values map[string]float64, noData map[string]bool, err error) {
 	values, noData = make(map[string]float64), make(map[string]bool)
 
-	for name, query := range metrics {
-		v, nd, e := queryValue(ctx, promUrl, query, timeoutSec)
+	for _, metric := range metrics {
+		v, nd, e := queryValue(ctx, promUrl, metric.Query, timeoutSec)
 		if e != nil {
 			return nil, nil, e
 		}
-		values[name] = v
-		noData[name] = nd
+		values[metric.Name] = v
+		noData[metric.Name] = nd
 	}
 	return values, noData, nil
 }
@@ -167,15 +211,6 @@ func StartServer(ctx context.Context, listenAddr string, logger *slog.Logger) er
 	}()
 
 	return grpcServer.Serve(l)
-}
-
-// buildQuerierFromMetadata constructs a Prometheus querier from scaler metadata.
-func buildQuerierFromMetadata(md map[string]string) (prominternal.Querier, error) {
-	cfg, err := parseConfig(md)
-	if err != nil {
-		return nil, err
-	}
-	return prominternal.NewClient(cfg.promURL, cfg.query, cfg.timeoutSec)
 }
 
 // redactMeta extracts safe-to-log attributes from metadata.
