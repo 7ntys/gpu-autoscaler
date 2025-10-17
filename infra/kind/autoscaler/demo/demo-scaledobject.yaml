@@ -18,7 +18,7 @@ spec:
         activationThreshold: "50"
         metricName: demo_metric
         targetSize: "1"
-        timeout: "5"
+        timeoutSec: "5"
         policy: "weighted"
         demandQuery: vector(40)
         weightGpu: "0.7"
