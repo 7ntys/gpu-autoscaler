@@ -1,5 +1,4 @@
-.PHONY: help helm-repos local-kind-up local-kind-down local-image local-helm-install local-helm-uninstall local-deploy prod-helm-install prod-helm-uninstall prod-image compose-up compose-down compose-logs compose-reset kind-obsv-apply kind-obsv-delete kind-obsv-forward keda-install keda-uninstall kind-bootstrap
-
+.PHONY: help helm-repos local-kind-up local-kind-down local-image local-helm-install local-helm-uninstall local-deploy prod-helm-install prod-helm-uninstall prod-image compose-up compose-down compose-logs compose-reset kind-obsv-apply kind-obsv-delete kind-obsv-forward keda-install keda-uninstall kind-bootstrap kind-autoscaler-apply kind-autoscaler-delete
 KIND_NAME ?= autoscaler-dev
 CHART_DIR ?= charts/autoscaler
 IMAGE_NAME ?= autoscaler
@@ -83,6 +82,27 @@ kind-obsv-apply:
 	kubectl apply -f infra/kind/observability/grafana-config.yaml
 	kubectl apply -f infra/kind/observability/grafana-deployment.yaml
 
+kind-autoscaler-apply:
+	kubectl create namespace autoscaler
+	kubectl apply -f infra/kind/autoscaler/scaler.yaml
+	kubectl apply -f infra/kind/autoscaler/scaler-service.yaml
+	kubectl apply -f infra/kind/autoscaler/scaler-rbac.yaml
+
+kind-autoscaler-delete:
+	kubectl delete -f infra/kind/autoscaler/scaler-rbac.yaml --ignore-not-found
+	kubectl delete -f infra/kind/autoscaler/scaler-service.yaml --ignore-not-found
+	kubectl delete -f infra/kind/autoscaler/scaler.yaml --ignore-not-found
+
+kind-demo-apply:
+	kubectl create namespace demo
+	kubectl apply -f infra/kind/autoscaler/demo/demo-worker.yaml
+	kubectl apply -f infra/kind/autoscaler/demo/demo-scaledobject.yaml
+
+kind-demo-delete:
+	kubectl delete -f infra/kind/autoscaler/demo/demo-scaledobject.yaml --ignore-not-found
+	kubectl delete -f infra/kind/autoscaler/demo/demo-worker.yaml --ignore-not-found
+	kubectl delete namespace demo --ignore-not-found
+
 kind-obsv-delete:
 	kubectl delete -f infra/kind/observability/grafana-deployment.yaml --ignore-not-found
 	kubectl delete -f infra/kind/observability/grafana-config.yaml --ignore-not-found
@@ -102,4 +122,4 @@ keda-install: helm-repos
 keda-uninstall:
 	helm uninstall keda -n keda || true
 
-kind-bootstrap: local-kind-up kind-obsv-apply keda-install
+kind-bootstrap: local-kind-up kind-obsv-apply keda-install kind-autoscaler-apply
