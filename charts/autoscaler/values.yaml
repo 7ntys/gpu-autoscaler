@@ -1,0 +1,10 @@
+image:
+  repository: autoscaler
+  tag: dev
+  pullPolicy: IfNotPresent
+
+service:
+  port: 8080
+
+prometheusUrl: http://prometheus:9090
+activationThreshold: "50"
