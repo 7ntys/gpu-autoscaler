@@ -2,11 +2,14 @@ package scaler
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/kedacore/keda/v2/pkg/scalers/externalscaler"
 )
@@ -38,6 +41,11 @@ func copyMetadata(src map[string]string) map[string]string {
 		dst[k] = v
 	}
 	return dst
+}
+
+func promVectorResponse(value float64) string {
+	num := strconv.FormatFloat(value, 'f', -1, 64)
+	return fmt.Sprintf(`{"status":"success","data":{"resultType":"vector","result":[{"metric":{},"value":[0,"%s"]}]}}`, num)
 }
 
 func TestIsActive(t *testing.T) {
@@ -335,5 +343,102 @@ func TestGetMetrics(t *testing.T) {
 				t.Fatalf("expected value %d, got %d", tt.expectedValue, got)
 			}
 		})
+	}
+}
+
+func TestIsActiveHysteresis(t *testing.T) {
+	responses := map[string]string{
+		"gpu_util": promVectorResponse(60),
+	}
+	srv := mockPrometheusServer(t, responses)
+	defer srv.Close()
+
+	metadata := map[string]string{
+		"prometheusUrl":       srv.URL,
+		"activationThreshold": "50",
+		"hysteresisPercent":   "0.1",
+		"metric.gpu.query":    "gpu_util",
+	}
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	server := NewServer(logger)
+	ref := &externalscaler.ScaledObjectRef{
+		Name:           "test-scaler",
+		Namespace:      "default",
+		ScalerMetadata: copyMetadata(metadata),
+	}
+
+	call := func(expected bool, msg string) {
+		resp, err := server.IsActive(context.Background(), ref)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if resp.Result != expected {
+			t.Fatalf("%s: expected active=%v, got %v", msg, expected, resp.Result)
+		}
+	}
+
+	call(true, "initial activation")
+
+	responses["gpu_util"] = promVectorResponse(50)
+	call(true, "remain active above hysteresis down")
+
+	responses["gpu_util"] = promVectorResponse(44)
+	call(false, "drop below hysteresis down")
+
+	responses["gpu_util"] = promVectorResponse(54)
+	call(false, "remain inactive below hysteresis up")
+
+	responses["gpu_util"] = promVectorResponse(55)
+	call(true, "reactivate after exceeding hysteresis up")
+}
+
+func TestIsActiveCooldown(t *testing.T) {
+	responses := map[string]string{
+		"gpu_util": promVectorResponse(60),
+	}
+	srv := mockPrometheusServer(t, responses)
+	defer srv.Close()
+
+	metadata := map[string]string{
+		"prometheusUrl":       srv.URL,
+		"activationThreshold": "50",
+		"cooldownSeconds":     "1",
+		"metric.gpu.query":    "gpu_util",
+	}
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	server := NewServer(logger)
+	ref := &externalscaler.ScaledObjectRef{
+		Name:           "cooldown-scaler",
+		Namespace:      "default",
+		ScalerMetadata: copyMetadata(metadata),
+	}
+
+	resp, err := server.IsActive(context.Background(), ref)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !resp.Result {
+		t.Fatalf("expected initial call to be active")
+	}
+
+	responses["gpu_util"] = promVectorResponse(0)
+	resp, err = server.IsActive(context.Background(), ref)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !resp.Result {
+		t.Fatalf("expected cooldown to keep scaler active")
+	}
+
+	time.Sleep(1100 * time.Millisecond)
+
+	resp, err = server.IsActive(context.Background(), ref)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if resp.Result {
+		t.Fatalf("expected scaler to deactivate after cooldown")
 	}
 }

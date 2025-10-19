@@ -6,10 +6,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
+	"math"
 	"net"
 	neturl "net/url"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	prominternal "github.com/7ntys/gpu-autoscaler/app/scalers/keda-gpu-scaler/internal/prom"
 	"github.com/kedacore/keda/v2/pkg/scalers/externalscaler"
@@ -18,15 +21,26 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+type state struct {
+	active     bool
+	value      float64
+	transition time.Time
+}
+
 // ExternalScalerServer implements KEDA's ExternalScaler gRPC service.
 type ExternalScalerServer struct {
 	externalscaler.UnimplementedExternalScalerServer
 	logger *slog.Logger
+	mutex  sync.Mutex
+	states map[string]*state
 }
 
 // NewServer constructs a new ExternalScalerServer.
 func NewServer(logger *slog.Logger) *ExternalScalerServer {
-	return &ExternalScalerServer{logger: logger}
+
+	states := make(map[string]*state)
+
+	return &ExternalScalerServer{logger: logger, states: states}
 }
 
 // IsActive determines if the scaler should be active based on the configured query.
@@ -54,13 +68,107 @@ func (s *ExternalScalerServer) IsActive(ctx context.Context, ref *externalscaler
 	if err != nil {
 		return nil, err
 	}
-	return &externalscaler.IsActiveResponse{Result: res.Active}, nil
+
+	var val float64
+	if cfg.policy == "weighted" {
+		val = res.Score
+	} else {
+		val = res.MaxValue
+	}
+
+	// Getting key : namespace/name
+	namespace := strings.TrimSpace(ref.Namespace)
+	name := strings.TrimSpace(ref.Name)
+	if namespace == "" {
+		namespace = strings.TrimSpace(ref.ScalerMetadata["scaledObjectNamespace"])
+	}
+	if namespace == "" {
+		namespace = strings.TrimSpace(ref.ScalerMetadata["namespace"])
+	}
+	if name == "" {
+		name = strings.TrimSpace(ref.ScalerMetadata["scaledObjectName"])
+	}
+	if name == "" {
+		name = strings.TrimSpace(ref.ScalerMetadata["name"])
+	}
+	if name == "" {
+		return nil, status.Error(codes.InvalidArgument, "missing scaled object name")
+	}
+	if namespace == "" {
+		return nil, status.Error(codes.InvalidArgument, "missing scaled object namespace")
+	}
+	key := namespace + "/" + name
+
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	now := time.Now()
+
+	st, ok := s.states[key]
+	if !ok {
+		st = &state{active: res.Active, value: val, transition: now}
+		s.states[key] = st
+		return &externalscaler.IsActiveResponse{Result: st.active}, nil
+	}
+
+	// Compute hysteresis
+	thrUp := cfg.activationThreshold
+	thrDown := cfg.activationThreshold
+	if cfg.activationThreshold != 0 && cfg.hysteresisPercent > 0 {
+		thrUp = cfg.activationThreshold * (1 + cfg.hysteresisPercent)
+		thrDown = cfg.activationThreshold * (1 - cfg.hysteresisPercent)
+		if thrDown < 0 {
+			thrDown = 0
+		}
+	}
+
+	nextActive := st.active
+	if st.active {
+		if approxLTE(val, thrDown) {
+			nextActive = false
+		}
+	} else {
+		if approxGTE(val, thrUp) {
+			nextActive = true
+		}
+	}
+
+	cooldown := time.Duration(cfg.cooldownSeconds) * time.Second
+	if cooldown < 0 {
+		cooldown = 0
+	}
+
+	if nextActive != st.active {
+		if cooldown == 0 || now.Sub(st.transition) >= cooldown {
+			st.active = nextActive
+			st.transition = now
+		}
+	}
+
+	st.value = val
+
+	return &externalscaler.IsActiveResponse{Result: st.active}, nil
 }
 
 type PolicyResult struct {
 	Active   bool
 	Score    float64
 	MaxValue float64
+}
+
+const tolerance = 1e-9
+
+func approxLTE(a, b float64) bool {
+	if a <= b {
+		return true
+	}
+	return math.Abs(a-b) <= tolerance*math.Max(1, math.Max(math.Abs(a), math.Abs(b)))
+}
+
+func approxGTE(a, b float64) bool {
+	if a >= b {
+		return true
+	}
+	return math.Abs(a-b) <= tolerance*math.Max(1, math.Max(math.Abs(a), math.Abs(b)))
 }
 
 func evaluatePolicy(cfg Config, values map[string]float64) (PolicyResult, error) {
