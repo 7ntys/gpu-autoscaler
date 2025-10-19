@@ -294,6 +294,8 @@ func (s *ExternalScalerServer) GetMetrics(ctx context.Context, req *externalscal
 		value = res.MaxValue
 	}
 
+	value = math.Round(value)
+
 	return &externalscaler.GetMetricsResponse{
 		MetricValues: []*externalscaler.MetricValue{
 			{MetricName: metricName, MetricValue: int64(value)},

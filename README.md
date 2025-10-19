@@ -173,8 +173,12 @@ Rather than scaling hardware, the system focuses on **intelligent orchestration 
   - Single run example:
     - `PROM=http://localhost:9090 QUERY='vector(42)' THRESHOLD=10 bash run.sh`
 - Notes:
-  - Metadata keys: `prometheusUrl`, `query`, `timeout`, `activationThreshold`, `metricName`, `targetSize`.
-  - The scaler maps Prometheus “no data” to stable responses: `IsActive=false`, `GetMetrics=0`.
+  - Metadata clés principales :
+    - Connexion : `prometheusUrl`, `timeout`.
+    - Politique : `policy` (`or` / `and` / `weighted`), `activationThreshold`, `hysteresisPercent`, `cooldownSeconds`.
+    - Métriques : `metric.<nom>.query`, `metric.<nom>.weight` (poids = 1 par défaut).
+    - Exposition KEDA : `metricName`, `targetSize`.
+  - Le scaler renvoie `IsActive=false` et `GetMetrics=0` lorsque Prometheus n’a pas de données.
 
 ---
 

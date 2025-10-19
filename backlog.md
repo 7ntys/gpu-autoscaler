@@ -36,7 +36,7 @@
 - **Dependencies**: AUTOSCALER-1.
 - **Notes**: Ensure interface matches KEDA proto expectations for smooth upgrade to real logic.
 
-## AUTOSCALER-4 — Hybrid GPU + Demand Logic
+## AUTOSCALER-4 — Hybrid GPU + Demand Logic [DONE]
 - **Context**: Replace stubs with production logic combining Prometheus GPU metrics and demand indicators like Kafka lag.
 - **Scope**:
   - Integrate `internal/prom` and future demand client into scaler; compute replica recommendations with hysteresis/cooldown knobs.
