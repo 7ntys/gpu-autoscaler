@@ -1,0 +1,28 @@
+name: hybrid-burst-test
+description: Hybrid GPU + demand test with burst load pattern
+
+target:
+  url: http://localhost:8080/predict
+  method: POST
+  payload: '{"data": [1,2,3,4,5,6,7,8,9,10]}'
+
+prometheus:
+  url: http://localhost:9090
+  timeout: 10s
+  queries:
+    gpu_util: avg(DCGM_FI_DEV_GPU_UTIL)
+    gpu_mem: avg(DCGM_FI_DEV_MEM_COPY_UTIL)
+    kafka_lag: sum(kafka_consumergroup_lag{consumergroup="inference-consumer"})
+    replicas: sum(kube_deployment_status_replicas{deployment="inference"})
+
+load:
+  pattern: burst
+  duration: 300s
+  warmup: 30s
+  cooldown: 60s
+  workers: 100
+  rps: 200
+
+output:
+  format: all
+  dir: ./results/hybrid-burst

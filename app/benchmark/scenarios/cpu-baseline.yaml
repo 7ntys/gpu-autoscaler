@@ -1,0 +1,26 @@
+name: cpu-only-baseline
+description: Baseline test with CPU-only workload (no GPU metrics)
+
+target:
+  url: http://localhost:8080/predict
+  method: POST
+  payload: '{"data": [1,2,3,4,5]}'
+
+prometheus:
+  url: http://localhost:9090
+  timeout: 10s
+  queries:
+    cpu_util: avg(rate(container_cpu_usage_seconds_total{pod=~"inference.*"}[1m]))
+    replicas: sum(kube_deployment_status_replicas{deployment="inference"})
+
+load:
+  pattern: constant
+  duration: 180s
+  warmup: 20s
+  cooldown: 20s
+  workers: 30
+  rps: 50
+
+output:
+  format: all
+  dir: ./results/cpu-baseline

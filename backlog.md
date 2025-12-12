@@ -48,7 +48,7 @@
 - **Dependencies**: AUTOSCALER-2, AUTOSCALER-3.
 - **Notes**: Document default thresholds and tuning knobs for operators.
 
-## AUTOSCALER-5 — Tooling & CI Pipeline
+## AUTOSCALER-5 — Tooling & CI Pipeline [TO BE DETERMINED]
 - **Context**: Automate validation to keep the project shippable and reduce manual regression risk.
 - **Scope**:
   - Add Make targets (build, test, lint) at repo root or `scalers/keda-gpu-scaler/`.
@@ -84,7 +84,7 @@
 - **Dependencies**: AUTOSCALER-6 (needs Prometheus data pipeline).
 - **Notes**: Store dashboard JSON under `docs/dashboards/` to keep version control diffs manageable.
 
-## AUTOSCALER-8 — Benchmarks & Report
+## AUTOSCALER-8 — Benchmarks & Report [DONE]
 - **Context**: Validate system goals with quantitative experiments and share findings with stakeholders.
 - **Scope**:
   - Design workloads (batch + streaming) with scripts to generate consistent load.

@@ -1,0 +1,29 @@
+name: gpu-autoscaler-benchmark
+description: Default scenario for GPU autoscaler evaluation
+
+target:
+  url: http://localhost:8080/predict
+  method: POST
+  payload: '{"data": [1,2,3,4,5]}'
+  headers:
+    Content-Type: application/json
+
+prometheus:
+  url: http://localhost:9090
+  timeout: 10s
+  queries:
+    gpu_util: avg(DCGM_FI_DEV_GPU_UTIL)
+    gpu_mem: avg(DCGM_FI_DEV_MEM_COPY_UTIL)
+    replicas: sum(kube_deployment_status_replicas{deployment="inference"})
+
+load:
+  pattern: ramp-up
+  duration: 300s
+  warmup: 30s
+  cooldown: 30s
+  workers: 50
+  rps: 100
+
+output:
+  format: all
+  dir: ./results
