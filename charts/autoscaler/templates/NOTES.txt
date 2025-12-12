@@ -1,0 +1,66 @@
+╭───────────────────────────────────────────────────────────────────╮
+│                      GPU AUTOSCALER                               │
+│               Hybrid GPU + Demand Signal Scaling                  │
+╰───────────────────────────────────────────────────────────────────╯
+
+Thank you for installing {{ .Chart.Name }}!
+
+Your release is named: {{ .Release.Name }}
+Namespace: {{ .Release.Namespace }}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+DEPLOYED COMPONENTS:
+{{- if .Values.scaler.enabled }}
+✓ GPU Autoscaler (KEDA External Scaler)
+  Service: {{ include "gpu-autoscaler.fullname" . }}-scaler:{{ .Values.scaler.service.port }}
+{{- end }}
+{{- if .Values.triton.enabled }}
+✓ Triton Inference Server
+  HTTP:    {{ include "gpu-autoscaler.fullname" . }}-triton:{{ .Values.triton.service.httpPort }}
+  gRPC:    {{ include "gpu-autoscaler.fullname" . }}-triton:{{ .Values.triton.service.grpcPort }}
+  Metrics: {{ include "gpu-autoscaler.fullname" . }}-triton:{{ .Values.triton.service.metricsPort }}
+{{- end }}
+{{- if .Values.kafkaWorker.enabled }}
+✓ Kafka Inference Worker
+{{- end }}
+{{- if .Values.dcgmExporter.enabled }}
+✓ DCGM Exporter (GPU Metrics)
+{{- end }}
+{{- if .Values.scaling.enabled }}
+✓ KEDA ScaledObjects
+{{- end }}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+NEXT STEPS:
+
+1. Check deployment status:
+   kubectl get pods -n {{ .Release.Namespace }} -l app.kubernetes.io/instance={{ .Release.Name }}
+
+2. View scaler logs:
+   kubectl logs -n {{ .Release.Namespace }} -l app.kubernetes.io/component=scaler -f
+
+3. Check ScaledObjects:
+   kubectl get scaledobject -n {{ .Release.Namespace }}
+
+{{- if .Values.prometheus.enabled }}
+4. Access Prometheus:
+   kubectl port-forward -n {{ .Release.Namespace }} svc/{{ .Release.Name }}-prometheus-server 9090:80
+   Open: http://localhost:9090
+{{- end }}
+
+{{- if .Values.grafana.enabled }}
+5. Access Grafana:
+   kubectl port-forward -n {{ .Release.Namespace }} svc/{{ .Release.Name }}-grafana 3000:80
+   Open: http://localhost:3000
+   User: admin
+   Pass: {{ .Values.grafana.adminPassword }}
+{{- end }}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+DOCUMENTATION:
+  https://github.com/7ntys/gpu-autoscaler
+
+For support, open an issue on GitHub.

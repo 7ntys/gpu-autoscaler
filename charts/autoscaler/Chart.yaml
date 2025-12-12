@@ -1,6 +1,43 @@
 apiVersion: v2
-name: autoscaler
-description: Minimal chart for the GPU KEDA scaler
+name: gpu-autoscaler
+description: GPU-aware autoscaling platform for Kubernetes with hybrid scaling (GPU + demand signals)
 type: application
-version: 0.1.0
-appVersion: "0.1.0"
+version: 0.2.0
+appVersion: "0.2.0"
+
+keywords:
+  - gpu
+  - autoscaling
+  - keda
+  - nvidia
+  - inference
+  - kafka
+
+home: https://github.com/7ntys/gpu-autoscaler
+sources:
+  - https://github.com/7ntys/gpu-autoscaler
+
+maintainers:
+  - name: 7ntys
+    email: maintainer@example.com
+
+dependencies:
+  - name: keda
+    version: "2.12.0"
+    repository: "https://kedacore.github.io/charts"
+    condition: keda.enabled
+
+  - name: prometheus
+    version: "25.0.0"
+    repository: "https://prometheus-community.github.io/helm-charts"
+    condition: prometheus.enabled
+    alias: prometheus
+
+  - name: grafana
+    version: "7.0.0"
+    repository: "https://grafana.github.io/helm-charts"
+    condition: grafana.enabled
+
+annotations:
+  artifacthub.io/category: machine-learning
+  artifacthub.io/license: MIT

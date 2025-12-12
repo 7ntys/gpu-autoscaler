@@ -1,0 +1,72 @@
+{{- if .Values.scaling.enabled }}
+{{- if .Values.kafkaWorker.enabled }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "gpu-autoscaler.fullname" . }}-worker-scaler
+  labels:
+    {{- include "gpu-autoscaler.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: {{ include "gpu-autoscaler.fullname" . }}-kafka-worker
+  minReplicaCount: {{ .Values.scaling.worker.minReplicas }}
+  maxReplicaCount: {{ .Values.scaling.worker.maxReplicas }}
+  pollingInterval: {{ .Values.scaling.worker.pollingInterval }}
+  cooldownPeriod: {{ .Values.scaling.worker.cooldownPeriod }}
+
+  triggers:
+    - type: external
+      metadata:
+        scalerAddress: "{{ include "gpu-autoscaler.fullname" . }}-scaler.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.scaler.service.port }}"
+        prometheusUrl: {{ .Values.scaler.prometheusUrl | quote }}
+        timeout: {{ .Values.scaler.config.timeout | quote }}
+
+        policy: {{ .Values.scaling.worker.policy | quote }}
+        activationThreshold: {{ .Values.scaler.config.activationThreshold | quote }}
+        hysteresisPercent: {{ .Values.scaler.config.hysteresisPercent | quote }}
+        cooldownSeconds: {{ .Values.scaler.config.cooldownSeconds | quote }}
+
+        {{- range $name, $metric := .Values.scaling.worker.metrics }}
+        metric.{{ $name }}.query: {{ $metric.query | quote }}
+        {{- if $metric.weight }}
+        metric.{{ $name }}.weight: {{ $metric.weight | quote }}
+        {{- end }}
+        {{- end }}
+
+        metricName: "worker-hybrid-score"
+        targetSize: {{ .Values.scaling.worker.targetValue | quote }}
+{{- end }}
+{{- if .Values.triton.enabled }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ include "gpu-autoscaler.fullname" . }}-triton-scaler
+  labels:
+    {{- include "gpu-autoscaler.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: {{ include "gpu-autoscaler.fullname" . }}-triton
+  minReplicaCount: {{ .Values.scaling.triton.minReplicas }}
+  maxReplicaCount: {{ .Values.scaling.triton.maxReplicas }}
+  pollingInterval: {{ .Values.scaling.triton.pollingInterval }}
+  cooldownPeriod: {{ .Values.scaling.triton.cooldownPeriod }}
+
+  triggers:
+    - type: external
+      metadata:
+        scalerAddress: "{{ include "gpu-autoscaler.fullname" . }}-scaler.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.scaler.service.port }}"
+        prometheusUrl: {{ .Values.scaler.prometheusUrl | quote }}
+        timeout: {{ .Values.scaler.config.timeout | quote }}
+
+        policy: {{ .Values.scaling.triton.policy | quote }}
+        activationThreshold: "20"
+
+        {{- range $name, $metric := .Values.scaling.triton.metrics }}
+        metric.{{ $name }}.query: {{ $metric.query | quote }}
+        {{- end }}
+
+        metricName: "triton-gpu-score"
+        targetSize: {{ .Values.scaling.triton.targetValue | quote }}
+{{- end }}
+{{- end }}

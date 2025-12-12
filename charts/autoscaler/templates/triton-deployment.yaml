@@ -1,0 +1,119 @@
+{{- if .Values.triton.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "gpu-autoscaler.fullname" . }}-triton
+  labels:
+    {{- include "gpu-autoscaler.labels" . | nindent 4 }}
+    app.kubernetes.io/component: triton
+spec:
+  replicas: {{ .Values.triton.replicas }}
+  selector:
+    matchLabels:
+      {{- include "gpu-autoscaler.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: triton
+  template:
+    metadata:
+      labels:
+        {{- include "gpu-autoscaler.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: triton
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8002"
+    spec:
+      {{- include "gpu-autoscaler.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: triton
+          image: {{ .Values.triton.image.repository }}:{{ .Values.triton.image.tag }}
+          imagePullPolicy: {{ .Values.triton.image.pullPolicy }}
+          args:
+            - --model-repository=/models
+            - --strict-model-config=false
+            - --log-verbose=1
+          ports:
+            - name: http
+              containerPort: 8000
+            - name: grpc
+              containerPort: 8001
+            - name: metrics
+              containerPort: 8002
+          resources:
+            {{- toYaml .Values.triton.resources | nindent 12 }}
+          volumeMounts:
+            - name: model-repository
+              mountPath: /models
+          livenessProbe:
+            httpGet:
+              path: /v2/health/live
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /v2/health/ready
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 10
+      volumes:
+        {{- if .Values.triton.modelRepository.persistence.enabled }}
+        - name: model-repository
+          persistentVolumeClaim:
+            claimName: {{ include "gpu-autoscaler.fullname" . }}-triton-models
+        {{- else if .Values.triton.modelRepository.configMap.enabled }}
+        - name: model-repository
+          configMap:
+            name: {{ include "gpu-autoscaler.fullname" . }}-triton-models
+        {{- else }}
+        - name: model-repository
+          emptyDir: {}
+        {{- end }}
+      {{- with .Values.triton.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.triton.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "gpu-autoscaler.fullname" . }}-triton
+  labels:
+    {{- include "gpu-autoscaler.labels" . | nindent 4 }}
+    app.kubernetes.io/component: triton
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ .Values.triton.service.httpPort }}
+      targetPort: http
+    - name: grpc
+      port: {{ .Values.triton.service.grpcPort }}
+      targetPort: grpc
+    - name: metrics
+      port: {{ .Values.triton.service.metricsPort }}
+      targetPort: metrics
+  selector:
+    {{- include "gpu-autoscaler.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: triton
+{{- if .Values.triton.modelRepository.persistence.enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "gpu-autoscaler.fullname" . }}-triton-models
+  labels:
+    {{- include "gpu-autoscaler.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.triton.modelRepository.persistence.size }}
+  {{- if .Values.triton.modelRepository.persistence.storageClass }}
+  storageClassName: {{ .Values.triton.modelRepository.persistence.storageClass }}
+  {{- end }}
+{{- end }}
+{{- end }}

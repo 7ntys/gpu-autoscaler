@@ -1,0 +1,59 @@
+{{- if and .Values.grafana.enabled .Values.grafana.dashboardsConfigMaps }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  labels:
+    {{- include "gpu-autoscaler.labels" . | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  # Dashboards are loaded from the observability/dashboards directory
+  # In production, you can use helm-docs to inject the JSON content here
+  # or mount the dashboards from a PVC
+  placeholder: |
+    {
+      "annotations": {"list": []},
+      "title": "Placeholder - Import dashboards from observability/dashboards/",
+      "uid": "placeholder"
+    }
+{{- end }}
+---
+{{- if .Values.triton.modelRepository.configMap.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "gpu-autoscaler.fullname" . }}-triton-models
+  labels:
+    {{- include "gpu-autoscaler.labels" . | nindent 4 }}
+data:
+  # Model config for ResNet-50
+  # Note: Actual model weights should be downloaded via init container or PVC
+  config.pbtxt: |
+    name: "resnet50"
+    platform: "onnxruntime_onnx"
+    max_batch_size: 32
+    input [
+      {
+        name: "input"
+        data_type: TYPE_FP32
+        dims: [ 3, 224, 224 ]
+      }
+    ]
+    output [
+      {
+        name: "output"
+        data_type: TYPE_FP32
+        dims: [ 1000 ]
+      }
+    ]
+    dynamic_batching {
+      preferred_batch_size: [ 4, 8, 16, 32 ]
+      max_queue_delay_microseconds: 100000
+    }
+    instance_group [
+      {
+        count: 1
+        kind: KIND_GPU
+      }
+    ]
+{{- end }}

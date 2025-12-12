@@ -1,10 +1,254 @@
-image:
-  repository: autoscaler
-  tag: dev
-  pullPolicy: IfNotPresent
+# GPU Autoscaler Helm Chart - Default Values
+# Override these in values-gke.yaml, values-alibaba.yaml, or values-kubeadm.yaml
 
-service:
-  port: 8080
+global:
+  # Container registry prefix
+  registry: ""
+  # Image pull secrets
+  imagePullSecrets: []
+  # Default namespace for components
+  namespace: autoscaler
 
-prometheusUrl: http://prometheus:9090
-activationThreshold: "50"
+#------------------------------------------------------------------------------
+# GPU Autoscaler (KEDA External Scaler)
+#------------------------------------------------------------------------------
+scaler:
+  enabled: true
+
+  image:
+    repository: gpu-autoscaler
+    tag: latest
+    pullPolicy: IfNotPresent
+
+  replicas: 1
+
+  service:
+    type: ClusterIP
+    port: 8080
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+  # Prometheus endpoint for metric queries
+  prometheusUrl: http://prometheus-server.observability:9090
+
+  # Default scaler configuration
+  config:
+    activationThreshold: "10"
+    hysteresisPercent: "10"
+    cooldownSeconds: "30"
+    timeout: "10"
+
+#------------------------------------------------------------------------------
+# Triton Inference Server
+#------------------------------------------------------------------------------
+triton:
+  enabled: true
+
+  image:
+    repository: nvcr.io/nvidia/tritonserver
+    tag: "24.01-py3"
+    pullPolicy: IfNotPresent
+
+  replicas: 1
+
+  service:
+    type: ClusterIP
+    httpPort: 8000
+    grpcPort: 8001
+    metricsPort: 8002
+
+  resources:
+    requests:
+      cpu: "1"
+      memory: 4Gi
+      nvidia.com/gpu: 1
+    limits:
+      cpu: "4"
+      memory: 8Gi
+      nvidia.com/gpu: 1
+
+  # Model repository configuration
+  modelRepository:
+    # Use PVC for model storage
+    persistence:
+      enabled: false
+      size: 10Gi
+      storageClass: ""
+    # Or use ConfigMap (for small models)
+    configMap:
+      enabled: true
+
+  # Node selection for GPU nodes
+  nodeSelector:
+    nvidia.com/gpu: "true"
+
+  tolerations:
+    - key: nvidia.com/gpu
+      operator: Exists
+      effect: NoSchedule
+
+#------------------------------------------------------------------------------
+# Kafka Worker (Inference Consumer)
+#------------------------------------------------------------------------------
+kafkaWorker:
+  enabled: true
+
+  image:
+    repository: kafka-worker
+    tag: latest
+    pullPolicy: IfNotPresent
+
+  replicas: 1
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  # Kafka configuration
+  kafka:
+    brokers: "kafka-cluster-kafka-bootstrap.kafka:9092"
+    inputTopic: "inference-requests"
+    outputTopic: "inference-results"
+    consumerGroup: "inference-workers"
+
+  # Triton connection
+  tritonUrl: "triton-inference:8001"
+  modelName: "resnet50"
+
+#------------------------------------------------------------------------------
+# Load Producer (for testing)
+#------------------------------------------------------------------------------
+producer:
+  enabled: false
+
+  image:
+    repository: producer
+    tag: latest
+    pullPolicy: IfNotPresent
+
+  # Load configuration
+  config:
+    rps: 100
+    duration: "5m"
+    pattern: "ramp-up"
+
+#------------------------------------------------------------------------------
+# KEDA ScaledObjects
+#------------------------------------------------------------------------------
+scaling:
+  enabled: true
+
+  # Inference worker scaling
+  worker:
+    minReplicas: 1
+    maxReplicas: 10
+    pollingInterval: 15
+    cooldownPeriod: 60
+
+    # Hybrid policy: GPU util + Kafka lag
+    policy: "weighted"
+    metrics:
+      gpuUtil:
+        query: "avg(DCGM_FI_DEV_GPU_UTIL)"
+        weight: "0.4"
+      kafkaLag:
+        query: "sum(kafka_consumergroup_lag{consumergroup='inference-workers'})"
+        weight: "0.6"
+    targetValue: 50
+
+  # Triton scaling
+  triton:
+    minReplicas: 1
+    maxReplicas: 4
+    pollingInterval: 30
+    cooldownPeriod: 120
+
+    # GPU utilization only
+    policy: "or"
+    metrics:
+      gpuUtil:
+        query: "avg(DCGM_FI_DEV_GPU_UTIL)"
+    targetValue: 70
+
+#------------------------------------------------------------------------------
+# Observability Stack (dependencies)
+#------------------------------------------------------------------------------
+prometheus:
+  enabled: true
+
+  server:
+    persistentVolume:
+      enabled: false
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+
+  # Scrape configs for DCGM exporter
+  serverFiles:
+    prometheus.yml:
+      scrape_configs:
+        - job_name: dcgm
+          static_configs:
+            - targets: ['dcgm-exporter:9400']
+        - job_name: triton
+          static_configs:
+            - targets: ['triton-inference:8002']
+
+grafana:
+  enabled: true
+
+  adminPassword: admin
+
+  persistence:
+    enabled: false
+
+  # Auto-import dashboards
+  dashboardsConfigMaps:
+    gpu-autoscaler: "grafana-dashboards"
+
+keda:
+  enabled: true
+
+#------------------------------------------------------------------------------
+# Kafka (Strimzi operator required separately)
+#------------------------------------------------------------------------------
+kafka:
+  # Set to true if Strimzi is already installed
+  useExisting: true
+  clusterName: "kafka-cluster"
+  namespace: "kafka"
+
+  # Topic configuration
+  topics:
+    requests:
+      name: "inference-requests"
+      partitions: 6
+      replicas: 3
+    results:
+      name: "inference-results"
+      partitions: 6
+      replicas: 3
+
+#------------------------------------------------------------------------------
+# DCGM Exporter (GPU metrics)
+#------------------------------------------------------------------------------
+dcgmExporter:
+  enabled: true
+
+  image:
+    repository: nvcr.io/nvidia/k8s/dcgm-exporter
+    tag: "3.3.0-3.2.0-ubuntu22.04"
+
+  service:
+    port: 9400

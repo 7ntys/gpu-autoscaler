@@ -1,0 +1,83 @@
+# GPU Autoscaler - Google Kubernetes Engine (GKE) Values
+# Usage: helm install gpu-autoscaler . -f values-gke.yaml
+
+global:
+  registry: gcr.io/YOUR_PROJECT_ID
+  imagePullSecrets: []
+
+#------------------------------------------------------------------------------
+# GKE-specific configurations
+#------------------------------------------------------------------------------
+
+scaler:
+  image:
+    repository: gcr.io/YOUR_PROJECT_ID/gpu-autoscaler
+    tag: latest
+
+triton:
+  image:
+    repository: nvcr.io/nvidia/tritonserver
+    tag: "24.01-py3"
+
+  resources:
+    requests:
+      nvidia.com/gpu: 1
+    limits:
+      nvidia.com/gpu: 1
+
+  # GKE GPU node pool selector
+  nodeSelector:
+    cloud.google.com/gke-accelerator: nvidia-tesla-t4
+
+  tolerations:
+    - key: nvidia.com/gpu
+      operator: Exists
+      effect: NoSchedule
+
+  modelRepository:
+    persistence:
+      enabled: true
+      size: 20Gi
+      storageClass: standard-rwo  # GKE standard SSD
+
+kafkaWorker:
+  image:
+    repository: gcr.io/YOUR_PROJECT_ID/kafka-worker
+    tag: latest
+
+# GKE Ingress for external access
+ingress:
+  enabled: true
+  className: gce
+  annotations:
+    kubernetes.io/ingress.global-static-ip-name: gpu-autoscaler-ip
+    networking.gke.io/managed-certificates: gpu-autoscaler-cert
+  hosts:
+    - host: autoscaler.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+
+# GKE Workload Identity for Prometheus
+prometheus:
+  serviceAccount:
+    annotations:
+      iam.gke.io/gcp-service-account: prometheus@YOUR_PROJECT_ID.iam.gserviceaccount.com
+
+  server:
+    persistentVolume:
+      enabled: true
+      size: 50Gi
+      storageClass: standard-rwo
+
+# GKE-optimized Grafana
+grafana:
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: standard-rwo
+
+  service:
+    type: LoadBalancer
+    annotations:
+      cloud.google.com/load-balancer-type: Internal

@@ -1,0 +1,58 @@
+{{- if .Values.kafkaWorker.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "gpu-autoscaler.fullname" . }}-kafka-worker
+  labels:
+    {{- include "gpu-autoscaler.labels" . | nindent 4 }}
+    app.kubernetes.io/component: kafka-worker
+spec:
+  replicas: {{ .Values.kafkaWorker.replicas }}
+  selector:
+    matchLabels:
+      {{- include "gpu-autoscaler.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: kafka-worker
+  template:
+    metadata:
+      labels:
+        {{- include "gpu-autoscaler.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: kafka-worker
+    spec:
+      {{- include "gpu-autoscaler.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: worker
+          image: {{ .Values.kafkaWorker.image.repository }}:{{ .Values.kafkaWorker.image.tag }}
+          imagePullPolicy: {{ .Values.kafkaWorker.image.pullPolicy }}
+          env:
+            - name: KAFKA_BROKERS
+              value: {{ .Values.kafkaWorker.kafka.brokers | quote }}
+            - name: INPUT_TOPIC
+              value: {{ .Values.kafkaWorker.kafka.inputTopic | quote }}
+            - name: OUTPUT_TOPIC
+              value: {{ .Values.kafkaWorker.kafka.outputTopic | quote }}
+            - name: CONSUMER_GROUP
+              value: {{ .Values.kafkaWorker.kafka.consumerGroup | quote }}
+            - name: TRITON_URL
+              value: {{ .Values.kafkaWorker.tritonUrl | quote }}
+            - name: MODEL_NAME
+              value: {{ .Values.kafkaWorker.modelName | quote }}
+          resources:
+            {{- toYaml .Values.kafkaWorker.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "gpu-autoscaler.fullname" . }}-kafka-worker
+  labels:
+    {{- include "gpu-autoscaler.labels" . | nindent 4 }}
+    app.kubernetes.io/component: kafka-worker
+spec:
+  type: ClusterIP
+  ports:
+    - name: metrics
+      port: 8080
+      targetPort: 8080
+  selector:
+    {{- include "gpu-autoscaler.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: kafka-worker
+{{- end }}

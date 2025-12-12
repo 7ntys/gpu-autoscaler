@@ -1,0 +1,112 @@
+# GPU Autoscaler - Kubeadm / Bare-metal Values
+# Usage: helm install gpu-autoscaler . -f values-kubeadm.yaml
+
+global:
+  # Local registry or Docker Hub
+  registry: docker.io/YOUR_DOCKERHUB_USER
+  imagePullSecrets: []
+
+#------------------------------------------------------------------------------
+# Bare-metal / Kubeadm-specific configurations
+#------------------------------------------------------------------------------
+
+scaler:
+  image:
+    repository: docker.io/YOUR_DOCKERHUB_USER/gpu-autoscaler
+    # Or local registry
+    # repository: registry.local:5000/gpu-autoscaler
+    tag: latest
+
+triton:
+  image:
+    repository: nvcr.io/nvidia/tritonserver
+    tag: "24.01-py3"
+
+  resources:
+    requests:
+      nvidia.com/gpu: 1
+    limits:
+      nvidia.com/gpu: 1
+
+  # GPU node selector (label your GPU nodes)
+  nodeSelector:
+    gpu: "true"
+
+  tolerations:
+    - key: nvidia.com/gpu
+      operator: Exists
+      effect: NoSchedule
+
+  modelRepository:
+    persistence:
+      enabled: true
+      size: 20Gi
+      # Local path provisioner or NFS
+      storageClass: local-path
+
+kafkaWorker:
+  image:
+    repository: docker.io/YOUR_DOCKERHUB_USER/kafka-worker
+    tag: latest
+
+# NGINX Ingress Controller
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+  hosts:
+    - host: autoscaler.local
+      paths:
+        - path: /
+          pathType: Prefix
+
+# Self-hosted Prometheus
+prometheus:
+  enabled: true
+
+  server:
+    persistentVolume:
+      enabled: true
+      size: 20Gi
+      storageClass: local-path
+
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+
+# Self-hosted Grafana
+grafana:
+  enabled: true
+
+  persistence:
+    enabled: true
+    size: 5Gi
+    storageClass: local-path
+
+  # NodePort for local access
+  service:
+    type: NodePort
+    nodePort: 30080
+
+# Local Kafka (Strimzi)
+kafka:
+  useExisting: false
+  # Deploy Strimzi-managed Kafka
+  install: true
+  replicas: 1
+  storage:
+    size: 10Gi
+    storageClass: local-path
+
+# MetalLB for LoadBalancer services
+metallb:
+  enabled: true
+  addressPool: 192.168.1.240-192.168.1.250
+
+# DCGM Exporter on GPU nodes
+dcgmExporter:
+  enabled: true
+  nodeSelector:
+    gpu: "true"

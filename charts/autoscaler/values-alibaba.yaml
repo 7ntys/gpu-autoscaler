@@ -1,0 +1,88 @@
+# GPU Autoscaler - Alibaba Cloud (ACK) Values
+# Usage: helm install gpu-autoscaler . -f values-alibaba.yaml
+
+global:
+  registry: registry.cn-hangzhou.aliyuncs.com/YOUR_NAMESPACE
+  imagePullSecrets:
+    - name: aliyun-registry-secret
+
+#------------------------------------------------------------------------------
+# Alibaba Cloud-specific configurations
+#------------------------------------------------------------------------------
+
+scaler:
+  image:
+    repository: registry.cn-hangzhou.aliyuncs.com/YOUR_NAMESPACE/gpu-autoscaler
+    tag: latest
+
+triton:
+  image:
+    repository: nvcr.io/nvidia/tritonserver
+    tag: "24.01-py3"
+
+  resources:
+    requests:
+      # Alibaba uses memory-based GPU allocation
+      aliyun.com/gpu-mem: 8
+    limits:
+      aliyun.com/gpu-mem: 8
+
+  # Alibaba GPU node selector
+  nodeSelector:
+    accelerator: nvidia-tesla-v100
+
+  tolerations:
+    - key: nvidia.com/gpu
+      operator: Exists
+      effect: NoSchedule
+
+  modelRepository:
+    persistence:
+      enabled: true
+      size: 20Gi
+      storageClass: alicloud-disk-efficiency  # Alibaba SSD
+
+kafkaWorker:
+  image:
+    repository: registry.cn-hangzhou.aliyuncs.com/YOUR_NAMESPACE/kafka-worker
+    tag: latest
+
+# Alibaba ALB Ingress
+ingress:
+  enabled: true
+  className: alb
+  annotations:
+    alb.ingress.kubernetes.io/address-type: internet
+    alb.ingress.kubernetes.io/vswitch-ids: vsw-xxx,vsw-yyy
+    alb.ingress.kubernetes.io/ssl-redirect: "true"
+  hosts:
+    - host: autoscaler.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+
+# Alibaba Cloud Prometheus (ARMS)
+prometheus:
+  # Use Alibaba ARMS instead of self-hosted
+  enabled: false
+
+# External Prometheus URL (ARMS endpoint)
+scaler:
+  prometheusUrl: http://arms-prometheus.arms-prom:9090
+
+# Alibaba Grafana
+grafana:
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: alicloud-disk-efficiency
+
+  service:
+    type: LoadBalancer
+    annotations:
+      service.beta.kubernetes.io/alibaba-cloud-loadbalancer-address-type: intranet
+
+# Alibaba Kafka (use Alibaba Message Queue)
+kafka:
+  useExisting: true
+  brokers: "kafka-xxx.mq.cn-hangzhou.aliyuncs.com:9093"
