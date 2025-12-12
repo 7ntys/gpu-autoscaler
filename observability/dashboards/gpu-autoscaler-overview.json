@@ -1,0 +1,992 @@
+{
+    "uid": "gpu-autoscaler-overview",
+    "title": "GPU Autoscaler - Overview",
+    "description": "Real-time monitoring of GPU autoscaler performance, scaling behavior, and resource efficiency",
+    "tags": [
+        "gpu",
+        "autoscaler",
+        "keda",
+        "nvidia"
+    ],
+    "timezone": "browser",
+    "editable": true,
+    "schemaVersion": 39,
+    "version": 1,
+    "refresh": "5s",
+    "time": {
+        "from": "now-30m",
+        "to": "now"
+    },
+    "fiscalYearStartMonth": 0,
+    "graphTooltip": 1,
+    "templating": {
+        "list": [
+            {
+                "name": "namespace",
+                "type": "query",
+                "datasource": {
+                    "type": "prometheus",
+                    "uid": "${DS_PROMETHEUS}"
+                },
+                "query": "label_values(kube_deployment_status_replicas, namespace)",
+                "current": {
+                    "text": "default",
+                    "value": "default"
+                },
+                "refresh": 2,
+                "includeAll": true,
+                "multi": false
+            },
+            {
+                "name": "deployment",
+                "type": "query",
+                "datasource": {
+                    "type": "prometheus",
+                    "uid": "${DS_PROMETHEUS}"
+                },
+                "query": "label_values(kube_deployment_status_replicas{namespace=~\"$namespace\"}, deployment)",
+                "current": {
+                    "text": "All",
+                    "value": "$__all"
+                },
+                "refresh": 2,
+                "includeAll": true,
+                "multi": true
+            }
+        ]
+    },
+    "annotations": {
+        "list": [
+            {
+                "name": "Scale Events",
+                "datasource": {
+                    "type": "prometheus",
+                    "uid": "${DS_PROMETHEUS}"
+                },
+                "enable": true,
+                "expr": "changes(kube_deployment_status_replicas{namespace=~\"$namespace\", deployment=~\"$deployment\"}[1m]) > 0",
+                "iconColor": "orange",
+                "titleFormat": "Scale Event",
+                "textFormat": "Replicas changed for {{deployment}}"
+            }
+        ]
+    },
+    "panels": [
+        {
+            "type": "row",
+            "title": "🎯 System Health",
+            "gridPos": {
+                "x": 0,
+                "y": 0,
+                "w": 24,
+                "h": 1
+            },
+            "collapsed": false
+        },
+        {
+            "type": "stat",
+            "title": "Active GPUs",
+            "description": "Number of GPUs currently in use",
+            "gridPos": {
+                "x": 0,
+                "y": 1,
+                "w": 4,
+                "h": 4
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "colorMode": "value",
+                "graphMode": "area",
+                "justifyMode": "auto",
+                "textMode": "auto"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "green"
+                            },
+                            {
+                                "value": 4,
+                                "color": "yellow"
+                            },
+                            {
+                                "value": 8,
+                                "color": "red"
+                            }
+                        ]
+                    },
+                    "unit": "short"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "count(DCGM_FI_DEV_GPU_UTIL)",
+                    "legendFormat": "GPUs"
+                }
+            ]
+        },
+        {
+            "type": "stat",
+            "title": "Avg GPU Utilization",
+            "description": "Average GPU compute utilization across all devices",
+            "gridPos": {
+                "x": 4,
+                "y": 1,
+                "w": 4,
+                "h": 4
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "colorMode": "value",
+                "graphMode": "area"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "blue"
+                            },
+                            {
+                                "value": 30,
+                                "color": "green"
+                            },
+                            {
+                                "value": 70,
+                                "color": "yellow"
+                            },
+                            {
+                                "value": 90,
+                                "color": "red"
+                            }
+                        ]
+                    },
+                    "unit": "percent",
+                    "min": 0,
+                    "max": 100
+                }
+            },
+            "targets": [
+                {
+                    "expr": "avg(DCGM_FI_DEV_GPU_UTIL)",
+                    "legendFormat": "Avg"
+                }
+            ]
+        },
+        {
+            "type": "stat",
+            "title": "Total Replicas",
+            "description": "Total number of scaled workload replicas",
+            "gridPos": {
+                "x": 8,
+                "y": 1,
+                "w": 4,
+                "h": 4
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "colorMode": "value",
+                "graphMode": "area"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "green"
+                            },
+                            {
+                                "value": 5,
+                                "color": "yellow"
+                            },
+                            {
+                                "value": 10,
+                                "color": "orange"
+                            }
+                        ]
+                    },
+                    "unit": "short"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "sum(kube_deployment_status_replicas{namespace=~\"$namespace\", deployment=~\"$deployment\"})",
+                    "legendFormat": "Replicas"
+                }
+            ]
+        },
+        {
+            "type": "stat",
+            "title": "Scale Events (1h)",
+            "description": "Number of scaling events in the last hour",
+            "gridPos": {
+                "x": 12,
+                "y": 1,
+                "w": 4,
+                "h": 4
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "colorMode": "value",
+                "graphMode": "none"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "green"
+                            },
+                            {
+                                "value": 10,
+                                "color": "yellow"
+                            },
+                            {
+                                "value": 20,
+                                "color": "red"
+                            }
+                        ]
+                    },
+                    "unit": "short"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "sum(changes(kube_deployment_status_replicas{namespace=~\"$namespace\", deployment=~\"$deployment\"}[1h]))",
+                    "legendFormat": "Events"
+                }
+            ]
+        },
+        {
+            "type": "gauge",
+            "title": "GPU Memory Usage",
+            "description": "Average GPU memory utilization",
+            "gridPos": {
+                "x": 16,
+                "y": 1,
+                "w": 4,
+                "h": 4
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "showThresholdLabels": false,
+                "showThresholdMarkers": true
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "green"
+                            },
+                            {
+                                "value": 60,
+                                "color": "yellow"
+                            },
+                            {
+                                "value": 85,
+                                "color": "red"
+                            }
+                        ]
+                    },
+                    "unit": "percent",
+                    "min": 0,
+                    "max": 100
+                }
+            },
+            "targets": [
+                {
+                    "expr": "avg(DCGM_FI_DEV_MEM_COPY_UTIL)",
+                    "legendFormat": "Memory"
+                }
+            ]
+        },
+        {
+            "type": "gauge",
+            "title": "GPU Power Draw",
+            "description": "Average power consumption across GPUs",
+            "gridPos": {
+                "x": 20,
+                "y": 1,
+                "w": 4,
+                "h": 4
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "showThresholdLabels": false,
+                "showThresholdMarkers": true
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "green"
+                            },
+                            {
+                                "value": 200,
+                                "color": "yellow"
+                            },
+                            {
+                                "value": 280,
+                                "color": "red"
+                            }
+                        ]
+                    },
+                    "unit": "watt",
+                    "min": 0,
+                    "max": 350
+                }
+            },
+            "targets": [
+                {
+                    "expr": "avg(DCGM_FI_DEV_POWER_USAGE)",
+                    "legendFormat": "Power"
+                }
+            ]
+        },
+        {
+            "type": "row",
+            "title": "📈 GPU Metrics",
+            "gridPos": {
+                "x": 0,
+                "y": 5,
+                "w": 24,
+                "h": 1
+            },
+            "collapsed": false
+        },
+        {
+            "type": "timeseries",
+            "title": "GPU Utilization Over Time",
+            "description": "Per-GPU compute utilization trend",
+            "gridPos": {
+                "x": 0,
+                "y": 6,
+                "w": 12,
+                "h": 8
+            },
+            "options": {
+                "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "showLegend": true,
+                    "calcs": [
+                        "mean",
+                        "max"
+                    ]
+                },
+                "tooltip": {
+                    "mode": "multi",
+                    "sort": "desc"
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "drawStyle": "line",
+                        "lineInterpolation": "smooth",
+                        "lineWidth": 2,
+                        "fillOpacity": 20,
+                        "gradientMode": "opacity",
+                        "showPoints": "never",
+                        "spanNulls": true,
+                        "stacking": {
+                            "mode": "none"
+                        }
+                    },
+                    "unit": "percent",
+                    "min": 0,
+                    "max": 100
+                }
+            },
+            "targets": [
+                {
+                    "expr": "DCGM_FI_DEV_GPU_UTIL",
+                    "legendFormat": "GPU {{gpu}} ({{UUID}})"
+                }
+            ]
+        },
+        {
+            "type": "timeseries",
+            "title": "GPU Memory Utilization",
+            "description": "Per-GPU memory copy utilization trend",
+            "gridPos": {
+                "x": 12,
+                "y": 6,
+                "w": 12,
+                "h": 8
+            },
+            "options": {
+                "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "showLegend": true,
+                    "calcs": [
+                        "mean",
+                        "max"
+                    ]
+                },
+                "tooltip": {
+                    "mode": "multi",
+                    "sort": "desc"
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "drawStyle": "line",
+                        "lineInterpolation": "smooth",
+                        "lineWidth": 2,
+                        "fillOpacity": 15,
+                        "gradientMode": "opacity",
+                        "showPoints": "never",
+                        "spanNulls": true
+                    },
+                    "unit": "percent",
+                    "min": 0,
+                    "max": 100
+                }
+            },
+            "targets": [
+                {
+                    "expr": "DCGM_FI_DEV_MEM_COPY_UTIL",
+                    "legendFormat": "GPU {{gpu}}"
+                }
+            ]
+        },
+        {
+            "type": "row",
+            "title": "⚡ Autoscaling Behavior",
+            "gridPos": {
+                "x": 0,
+                "y": 14,
+                "w": 24,
+                "h": 1
+            },
+            "collapsed": false
+        },
+        {
+            "type": "timeseries",
+            "title": "Replica Count vs GPU Load",
+            "description": "Correlation between replicas and GPU utilization",
+            "gridPos": {
+                "x": 0,
+                "y": 15,
+                "w": 16,
+                "h": 8
+            },
+            "options": {
+                "legend": {
+                    "displayMode": "table",
+                    "placement": "bottom",
+                    "showLegend": true,
+                    "calcs": [
+                        "lastNotNull",
+                        "mean"
+                    ]
+                },
+                "tooltip": {
+                    "mode": "multi",
+                    "sort": "desc"
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "custom": {
+                        "drawStyle": "line",
+                        "lineInterpolation": "smooth",
+                        "lineWidth": 2,
+                        "fillOpacity": 10,
+                        "showPoints": "never",
+                        "spanNulls": true
+                    }
+                },
+                "overrides": [
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "Replicas"
+                        },
+                        "properties": [
+                            {
+                                "id": "color",
+                                "value": {
+                                    "fixedColor": "#73BF69",
+                                    "mode": "fixed"
+                                }
+                            },
+                            {
+                                "id": "custom.axisPlacement",
+                                "value": "left"
+                            },
+                            {
+                                "id": "unit",
+                                "value": "short"
+                            }
+                        ]
+                    },
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "GPU Util"
+                        },
+                        "properties": [
+                            {
+                                "id": "color",
+                                "value": {
+                                    "fixedColor": "#FF9830",
+                                    "mode": "fixed"
+                                }
+                            },
+                            {
+                                "id": "custom.axisPlacement",
+                                "value": "right"
+                            },
+                            {
+                                "id": "unit",
+                                "value": "percent"
+                            },
+                            {
+                                "id": "min",
+                                "value": 0
+                            },
+                            {
+                                "id": "max",
+                                "value": 100
+                            }
+                        ]
+                    }
+                ]
+            },
+            "targets": [
+                {
+                    "expr": "sum(kube_deployment_status_replicas{namespace=~\"$namespace\", deployment=~\"$deployment\"})",
+                    "legendFormat": "Replicas"
+                },
+                {
+                    "expr": "avg(DCGM_FI_DEV_GPU_UTIL)",
+                    "legendFormat": "GPU Util"
+                }
+            ]
+        },
+        {
+            "type": "stat",
+            "title": "Scaling Efficiency",
+            "description": "GPU utilization per replica (higher is better)",
+            "gridPos": {
+                "x": 16,
+                "y": 15,
+                "w": 4,
+                "h": 4
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "colorMode": "value",
+                "graphMode": "area"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "red"
+                            },
+                            {
+                                "value": 20,
+                                "color": "yellow"
+                            },
+                            {
+                                "value": 50,
+                                "color": "green"
+                            }
+                        ]
+                    },
+                    "unit": "percent"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "avg(DCGM_FI_DEV_GPU_UTIL) / clamp_min(sum(kube_deployment_status_replicas{namespace=~\"$namespace\", deployment=~\"$deployment\"}), 1)",
+                    "legendFormat": "Efficiency"
+                }
+            ]
+        },
+        {
+            "type": "stat",
+            "title": "Desired vs Ready",
+            "description": "Pending replicas (desired - ready)",
+            "gridPos": {
+                "x": 20,
+                "y": 15,
+                "w": 4,
+                "h": 4
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "colorMode": "value",
+                "graphMode": "none"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "green"
+                            },
+                            {
+                                "value": 1,
+                                "color": "yellow"
+                            },
+                            {
+                                "value": 3,
+                                "color": "red"
+                            }
+                        ]
+                    },
+                    "unit": "short"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "sum(kube_deployment_status_replicas{namespace=~\"$namespace\", deployment=~\"$deployment\"}) - sum(kube_deployment_status_replicas_ready{namespace=~\"$namespace\", deployment=~\"$deployment\"})",
+                    "legendFormat": "Pending"
+                }
+            ]
+        },
+        {
+            "type": "timeseries",
+            "title": "Scale-up/Scale-down Rate",
+            "description": "Rate of replica changes over time",
+            "gridPos": {
+                "x": 16,
+                "y": 19,
+                "w": 8,
+                "h": 4
+            },
+            "options": {
+                "legend": {
+                    "displayMode": "list",
+                    "placement": "bottom",
+                    "showLegend": true
+                },
+                "tooltip": {
+                    "mode": "multi"
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "drawStyle": "bars",
+                        "lineWidth": 1,
+                        "fillOpacity": 80,
+                        "showPoints": "never"
+                    },
+                    "unit": "short"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "changes(kube_deployment_status_replicas{namespace=~\"$namespace\", deployment=~\"$deployment\"}[5m])",
+                    "legendFormat": "{{deployment}}"
+                }
+            ]
+        },
+        {
+            "type": "row",
+            "title": "🌡️ GPU Temperature & Power",
+            "gridPos": {
+                "x": 0,
+                "y": 23,
+                "w": 24,
+                "h": 1
+            },
+            "collapsed": false
+        },
+        {
+            "type": "timeseries",
+            "title": "GPU Temperature",
+            "description": "Temperature readings per GPU",
+            "gridPos": {
+                "x": 0,
+                "y": 24,
+                "w": 12,
+                "h": 6
+            },
+            "options": {
+                "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "showLegend": true,
+                    "calcs": [
+                        "mean",
+                        "max"
+                    ]
+                },
+                "tooltip": {
+                    "mode": "multi"
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "continuous-BlYlRd"
+                    },
+                    "custom": {
+                        "drawStyle": "line",
+                        "lineInterpolation": "smooth",
+                        "lineWidth": 2,
+                        "fillOpacity": 15,
+                        "gradientMode": "scheme",
+                        "showPoints": "never",
+                        "thresholdsStyle": {
+                            "mode": "line"
+                        }
+                    },
+                    "unit": "celsius",
+                    "min": 20,
+                    "max": 95,
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "green"
+                            },
+                            {
+                                "value": 70,
+                                "color": "yellow"
+                            },
+                            {
+                                "value": 85,
+                                "color": "red"
+                            }
+                        ]
+                    }
+                }
+            },
+            "targets": [
+                {
+                    "expr": "DCGM_FI_DEV_GPU_TEMP",
+                    "legendFormat": "GPU {{gpu}}"
+                }
+            ]
+        },
+        {
+            "type": "timeseries",
+            "title": "GPU Power Usage",
+            "description": "Power consumption per GPU",
+            "gridPos": {
+                "x": 12,
+                "y": 24,
+                "w": 12,
+                "h": 6
+            },
+            "options": {
+                "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "showLegend": true,
+                    "calcs": [
+                        "mean",
+                        "max"
+                    ]
+                },
+                "tooltip": {
+                    "mode": "multi"
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "continuous-GrYlRd"
+                    },
+                    "custom": {
+                        "drawStyle": "line",
+                        "lineInterpolation": "smooth",
+                        "lineWidth": 2,
+                        "fillOpacity": 20,
+                        "gradientMode": "scheme",
+                        "showPoints": "never"
+                    },
+                    "unit": "watt",
+                    "min": 0,
+                    "max": 350
+                }
+            },
+            "targets": [
+                {
+                    "expr": "DCGM_FI_DEV_POWER_USAGE",
+                    "legendFormat": "GPU {{gpu}}"
+                }
+            ]
+        },
+        {
+            "type": "row",
+            "title": "📊 Workload Performance",
+            "gridPos": {
+                "x": 0,
+                "y": 30,
+                "w": 24,
+                "h": 1
+            },
+            "collapsed": false
+        },
+        {
+            "type": "heatmap",
+            "title": "Request Latency Distribution",
+            "description": "Histogram heatmap of request latencies",
+            "gridPos": {
+                "x": 0,
+                "y": 31,
+                "w": 12,
+                "h": 6
+            },
+            "options": {
+                "calculate": false,
+                "color": {
+                    "scheme": "Turbo",
+                    "mode": "scheme"
+                },
+                "yAxis": {
+                    "unit": "s"
+                },
+                "cellGap": 1
+            },
+            "targets": [
+                {
+                    "expr": "sum(rate(http_request_duration_seconds_bucket{namespace=~\"$namespace\"}[5m])) by (le)",
+                    "legendFormat": "{{le}}",
+                    "format": "heatmap"
+                }
+            ]
+        },
+        {
+            "type": "timeseries",
+            "title": "Throughput (RPS)",
+            "description": "Requests per second processed",
+            "gridPos": {
+                "x": 12,
+                "y": 31,
+                "w": 12,
+                "h": 6
+            },
+            "options": {
+                "legend": {
+                    "displayMode": "list",
+                    "placement": "bottom",
+                    "showLegend": true
+                },
+                "tooltip": {
+                    "mode": "multi"
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "fixedColor": "#6ED0E0",
+                        "mode": "fixed"
+                    },
+                    "custom": {
+                        "drawStyle": "line",
+                        "lineInterpolation": "smooth",
+                        "lineWidth": 2,
+                        "fillOpacity": 30,
+                        "gradientMode": "opacity",
+                        "showPoints": "never"
+                    },
+                    "unit": "reqps"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "sum(rate(http_requests_total{namespace=~\"$namespace\"}[1m]))",
+                    "legendFormat": "RPS"
+                }
+            ]
+        }
+    ]
+}

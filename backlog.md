@@ -72,7 +72,7 @@
 - **Dependencies**: AUTOSCALER-4 (requires functioning scaler logic).
 - **Notes**: Version manifests; consider using `charts/` directory for future releases.
 
-## AUTOSCALER-7 — Observability Dashboards
+## AUTOSCALER-7 — Observability Dashboards [DONE]
 - **Context**: Provide visibility into GPU utilization, demand signals, and scaler behavior for tuning and demos.
 - **Scope**:
   - Build Grafana dashboards (JSON) highlighting GPU metrics, backlog, and replica counts.

@@ -1,0 +1,769 @@
+{
+    "uid": "keda-scaler-debug",
+    "title": "GPU Autoscaler - KEDA Scaler Debug",
+    "description": "Debug view for KEDA external scaler internals and scaling decisions",
+    "tags": [
+        "gpu",
+        "autoscaler",
+        "keda",
+        "debug"
+    ],
+    "timezone": "browser",
+    "editable": true,
+    "schemaVersion": 39,
+    "version": 1,
+    "refresh": "5s",
+    "time": {
+        "from": "now-15m",
+        "to": "now"
+    },
+    "graphTooltip": 1,
+    "panels": [
+        {
+            "type": "row",
+            "title": "🔍 KEDA Scaler Status",
+            "gridPos": {
+                "x": 0,
+                "y": 0,
+                "w": 24,
+                "h": 1
+            },
+            "collapsed": false
+        },
+        {
+            "type": "stat",
+            "title": "Scaler Active",
+            "description": "Whether the scaler reports IsActive=true",
+            "gridPos": {
+                "x": 0,
+                "y": 1,
+                "w": 4,
+                "h": 4
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "colorMode": "background",
+                "graphMode": "none",
+                "textMode": "value_and_name"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "mappings": [
+                        {
+                            "type": "value",
+                            "options": {
+                                "0": {
+                                    "text": "Inactive",
+                                    "color": "blue"
+                                }
+                            }
+                        },
+                        {
+                            "type": "value",
+                            "options": {
+                                "1": {
+                                    "text": "Active",
+                                    "color": "green"
+                                }
+                            }
+                        }
+                    ],
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "blue"
+                            },
+                            {
+                                "value": 1,
+                                "color": "green"
+                            }
+                        ]
+                    }
+                }
+            },
+            "targets": [
+                {
+                    "expr": "keda_scaler_active{scaler=\"gpu-autoscaler\"}",
+                    "legendFormat": "Status"
+                }
+            ]
+        },
+        {
+            "type": "stat",
+            "title": "Current Metric Value",
+            "description": "Last metric value returned by GetMetrics",
+            "gridPos": {
+                "x": 4,
+                "y": 1,
+                "w": 4,
+                "h": 4
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "colorMode": "value",
+                "graphMode": "area"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "green"
+                            },
+                            {
+                                "value": 50,
+                                "color": "yellow"
+                            },
+                            {
+                                "value": 80,
+                                "color": "red"
+                            }
+                        ]
+                    },
+                    "unit": "short",
+                    "decimals": 2
+                }
+            },
+            "targets": [
+                {
+                    "expr": "keda_scaler_metrics_value{scaler=\"gpu-autoscaler\"}",
+                    "legendFormat": "Value"
+                }
+            ]
+        },
+        {
+            "type": "stat",
+            "title": "Target Value",
+            "description": "Target metric value configured in ScaledObject",
+            "gridPos": {
+                "x": 8,
+                "y": 1,
+                "w": 4,
+                "h": 4
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "colorMode": "value",
+                "graphMode": "none"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "fixedColor": "#73BF69",
+                        "mode": "fixed"
+                    },
+                    "unit": "short"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "keda_scaled_object_target_metric_value{scaledObject=~\".*gpu.*\"}",
+                    "legendFormat": "Target"
+                }
+            ]
+        },
+        {
+            "type": "stat",
+            "title": "Scaler Errors (5m)",
+            "description": "Number of scaler errors in last 5 minutes",
+            "gridPos": {
+                "x": 12,
+                "y": 1,
+                "w": 4,
+                "h": 4
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "colorMode": "background",
+                "graphMode": "none"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "green"
+                            },
+                            {
+                                "value": 1,
+                                "color": "yellow"
+                            },
+                            {
+                                "value": 5,
+                                "color": "red"
+                            }
+                        ]
+                    },
+                    "unit": "short"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "sum(increase(keda_scaler_errors_total{scaler=\"gpu-autoscaler\"}[5m]))",
+                    "legendFormat": "Errors"
+                }
+            ]
+        },
+        {
+            "type": "stat",
+            "title": "Scaler Latency",
+            "description": "Average time to execute scaler",
+            "gridPos": {
+                "x": 16,
+                "y": 1,
+                "w": 4,
+                "h": 4
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "mean"
+                    ]
+                },
+                "colorMode": "value",
+                "graphMode": "area"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "green"
+                            },
+                            {
+                                "value": 100,
+                                "color": "yellow"
+                            },
+                            {
+                                "value": 500,
+                                "color": "red"
+                            }
+                        ]
+                    },
+                    "unit": "ms"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "histogram_quantile(0.5, rate(keda_scaler_execution_duration_seconds_bucket{scaler=\"gpu-autoscaler\"}[5m])) * 1000",
+                    "legendFormat": "p50"
+                }
+            ]
+        },
+        {
+            "type": "stat",
+            "title": "Desired Replicas",
+            "description": "Replicas calculated by KEDA",
+            "gridPos": {
+                "x": 20,
+                "y": 1,
+                "w": 4,
+                "h": 4
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "colorMode": "value",
+                "graphMode": "area"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "green"
+                            },
+                            {
+                                "value": 5,
+                                "color": "yellow"
+                            },
+                            {
+                                "value": 10,
+                                "color": "orange"
+                            }
+                        ]
+                    },
+                    "unit": "short"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "keda_scaled_object_desired_replicas{scaledObject=~\".*gpu.*\"}",
+                    "legendFormat": "Desired"
+                }
+            ]
+        },
+        {
+            "type": "row",
+            "title": "📊 Metric Queries",
+            "gridPos": {
+                "x": 0,
+                "y": 5,
+                "w": 24,
+                "h": 1
+            },
+            "collapsed": false
+        },
+        {
+            "type": "timeseries",
+            "title": "Raw Metric Values (Multi-Metric)",
+            "description": "Raw values from each configured metric query",
+            "gridPos": {
+                "x": 0,
+                "y": 6,
+                "w": 12,
+                "h": 8
+            },
+            "options": {
+                "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "showLegend": true,
+                    "calcs": [
+                        "lastNotNull",
+                        "mean"
+                    ]
+                },
+                "tooltip": {
+                    "mode": "multi"
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "drawStyle": "line",
+                        "lineInterpolation": "smooth",
+                        "lineWidth": 2,
+                        "fillOpacity": 15,
+                        "showPoints": "auto",
+                        "pointSize": 4
+                    },
+                    "unit": "short"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "avg(DCGM_FI_DEV_GPU_UTIL)",
+                    "legendFormat": "GPU Util (avg)"
+                },
+                {
+                    "expr": "sum(kafka_consumergroup_lag)",
+                    "legendFormat": "Kafka Lag (sum)"
+                },
+                {
+                    "expr": "avg(DCGM_FI_DEV_MEM_COPY_UTIL)",
+                    "legendFormat": "GPU Memory (avg)"
+                }
+            ]
+        },
+        {
+            "type": "timeseries",
+            "title": "Combined Score (Weighted)",
+            "description": "Final combined metric after policy evaluation",
+            "gridPos": {
+                "x": 12,
+                "y": 6,
+                "w": 12,
+                "h": 8
+            },
+            "options": {
+                "legend": {
+                    "displayMode": "list",
+                    "placement": "bottom",
+                    "showLegend": true
+                },
+                "tooltip": {
+                    "mode": "multi"
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "fixedColor": "#FF9830",
+                        "mode": "fixed"
+                    },
+                    "custom": {
+                        "drawStyle": "line",
+                        "lineInterpolation": "smooth",
+                        "lineWidth": 3,
+                        "fillOpacity": 25,
+                        "gradientMode": "opacity",
+                        "showPoints": "never",
+                        "thresholdsStyle": {
+                            "mode": "dashed+area"
+                        }
+                    },
+                    "unit": "short",
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "transparent"
+                            },
+                            {
+                                "value": 70,
+                                "color": "red"
+                            }
+                        ]
+                    }
+                }
+            },
+            "targets": [
+                {
+                    "expr": "keda_scaler_metrics_value{scaler=\"gpu-autoscaler\"}",
+                    "legendFormat": "Combined Score"
+                }
+            ]
+        },
+        {
+            "type": "row",
+            "title": "⚙️ Scaling Decisions",
+            "gridPos": {
+                "x": 0,
+                "y": 14,
+                "w": 24,
+                "h": 1
+            },
+            "collapsed": false
+        },
+        {
+            "type": "timeseries",
+            "title": "Desired vs Actual Replicas",
+            "description": "KEDA desired replicas vs actual ready replicas",
+            "gridPos": {
+                "x": 0,
+                "y": 15,
+                "w": 16,
+                "h": 7
+            },
+            "options": {
+                "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "showLegend": true,
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "tooltip": {
+                    "mode": "multi"
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "custom": {
+                        "drawStyle": "line",
+                        "lineInterpolation": "stepAfter",
+                        "lineWidth": 2,
+                        "fillOpacity": 20,
+                        "showPoints": "never"
+                    },
+                    "unit": "short",
+                    "decimals": 0
+                },
+                "overrides": [
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "Desired"
+                        },
+                        "properties": [
+                            {
+                                "id": "color",
+                                "value": {
+                                    "fixedColor": "#FF9830",
+                                    "mode": "fixed"
+                                }
+                            },
+                            {
+                                "id": "custom.lineStyle",
+                                "value": {
+                                    "fill": "dash",
+                                    "dash": [
+                                        10,
+                                        5
+                                    ]
+                                }
+                            }
+                        ]
+                    },
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "Actual"
+                        },
+                        "properties": [
+                            {
+                                "id": "color",
+                                "value": {
+                                    "fixedColor": "#73BF69",
+                                    "mode": "fixed"
+                                }
+                            }
+                        ]
+                    }
+                ]
+            },
+            "targets": [
+                {
+                    "expr": "keda_scaled_object_desired_replicas{scaledObject=~\".*gpu.*\"}",
+                    "legendFormat": "Desired"
+                },
+                {
+                    "expr": "sum(kube_deployment_status_replicas_ready{deployment=~\".*inference.*\"})",
+                    "legendFormat": "Actual"
+                }
+            ]
+        },
+        {
+            "type": "stat",
+            "title": "Scale Up Events (1h)",
+            "description": "Number of scale-up events",
+            "gridPos": {
+                "x": 16,
+                "y": 15,
+                "w": 4,
+                "h": 3
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "sum"
+                    ]
+                },
+                "colorMode": "value",
+                "graphMode": "none"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "fixedColor": "#73BF69",
+                        "mode": "fixed"
+                    },
+                    "unit": "short"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "sum(increase(keda_scaler_scaleup_total[1h]))",
+                    "legendFormat": "Scale Up"
+                }
+            ]
+        },
+        {
+            "type": "stat",
+            "title": "Scale Down Events (1h)",
+            "description": "Number of scale-down events",
+            "gridPos": {
+                "x": 20,
+                "y": 15,
+                "w": 4,
+                "h": 3
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "sum"
+                    ]
+                },
+                "colorMode": "value",
+                "graphMode": "none"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "fixedColor": "#6ED0E0",
+                        "mode": "fixed"
+                    },
+                    "unit": "short"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "sum(increase(keda_scaler_scaledown_total[1h]))",
+                    "legendFormat": "Scale Down"
+                }
+            ]
+        },
+        {
+            "type": "state-timeline",
+            "title": "Scaler State Timeline",
+            "description": "Active/Inactive state over time",
+            "gridPos": {
+                "x": 16,
+                "y": 18,
+                "w": 8,
+                "h": 4
+            },
+            "options": {
+                "showValue": "auto",
+                "rowHeight": 0.9,
+                "mergeValues": true,
+                "legend": {
+                    "displayMode": "hidden"
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "mappings": [
+                        {
+                            "type": "value",
+                            "options": {
+                                "0": {
+                                    "text": "Inactive",
+                                    "color": "blue"
+                                }
+                            }
+                        },
+                        {
+                            "type": "value",
+                            "options": {
+                                "1": {
+                                    "text": "Active",
+                                    "color": "green"
+                                }
+                            }
+                        }
+                    ],
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "blue"
+                            },
+                            {
+                                "value": 1,
+                                "color": "green"
+                            }
+                        ]
+                    }
+                }
+            },
+            "targets": [
+                {
+                    "expr": "keda_scaler_active{scaler=\"gpu-autoscaler\"}",
+                    "legendFormat": "Scaler State"
+                }
+            ]
+        },
+        {
+            "type": "row",
+            "title": "🔧 Configuration",
+            "gridPos": {
+                "x": 0,
+                "y": 22,
+                "w": 24,
+                "h": 1
+            },
+            "collapsed": false
+        },
+        {
+            "type": "table",
+            "title": "ScaledObject Configuration",
+            "description": "Active ScaledObject settings",
+            "gridPos": {
+                "x": 0,
+                "y": 23,
+                "w": 12,
+                "h": 5
+            },
+            "options": {
+                "showHeader": true,
+                "cellHeight": "sm"
+            },
+            "targets": [
+                {
+                    "expr": "kube_horizontalpodautoscaler_spec_min_replicas{horizontalpodautoscaler=~\"keda.*gpu.*\"}",
+                    "legendFormat": "Min Replicas",
+                    "format": "table",
+                    "instant": true
+                },
+                {
+                    "expr": "kube_horizontalpodautoscaler_spec_max_replicas{horizontalpodautoscaler=~\"keda.*gpu.*\"}",
+                    "legendFormat": "Max Replicas",
+                    "format": "table",
+                    "instant": true
+                },
+                {
+                    "expr": "kube_horizontalpodautoscaler_status_current_replicas{horizontalpodautoscaler=~\"keda.*gpu.*\"}",
+                    "legendFormat": "Current Replicas",
+                    "format": "table",
+                    "instant": true
+                }
+            ]
+        },
+        {
+            "type": "logs",
+            "title": "Scaler Logs (if available)",
+            "description": "Recent logs from the external scaler pod",
+            "gridPos": {
+                "x": 12,
+                "y": 23,
+                "w": 12,
+                "h": 5
+            },
+            "options": {
+                "showLabels": false,
+                "showTime": true,
+                "wrapLogMessage": true,
+                "sortOrder": "Descending",
+                "enableLogDetails": true
+            },
+            "targets": [
+                {
+                    "expr": "{app=\"gpu-autoscaler\"}",
+                    "legendFormat": ""
+                }
+            ]
+        }
+    ]
+}

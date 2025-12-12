@@ -1,0 +1,581 @@
+{
+    "uid": "gpu-benchmark-comparison",
+    "title": "GPU Autoscaler - Benchmark Comparison",
+    "description": "Compare autoscaling strategies: CPU-only vs GPU-only vs Hybrid",
+    "tags": [
+        "gpu",
+        "autoscaler",
+        "benchmark",
+        "comparison"
+    ],
+    "timezone": "browser",
+    "editable": true,
+    "schemaVersion": 39,
+    "version": 1,
+    "refresh": "10s",
+    "time": {
+        "from": "now-1h",
+        "to": "now"
+    },
+    "graphTooltip": 2,
+    "templating": {
+        "list": [
+            {
+                "name": "strategy",
+                "type": "custom",
+                "current": {
+                    "text": "All",
+                    "value": "$__all"
+                },
+                "options": [
+                    {
+                        "text": "CPU-only",
+                        "value": "cpu-only",
+                        "selected": false
+                    },
+                    {
+                        "text": "GPU-only",
+                        "value": "gpu-only",
+                        "selected": false
+                    },
+                    {
+                        "text": "Hybrid",
+                        "value": "hybrid",
+                        "selected": false
+                    }
+                ],
+                "includeAll": true,
+                "multi": true
+            },
+            {
+                "name": "window",
+                "type": "custom",
+                "current": {
+                    "text": "5m",
+                    "value": "5m"
+                },
+                "options": [
+                    {
+                        "text": "1m",
+                        "value": "1m",
+                        "selected": false
+                    },
+                    {
+                        "text": "5m",
+                        "value": "5m",
+                        "selected": true
+                    },
+                    {
+                        "text": "15m",
+                        "value": "15m",
+                        "selected": false
+                    }
+                ]
+            }
+        ]
+    },
+    "panels": [
+        {
+            "type": "row",
+            "title": "📊 Strategy Comparison",
+            "gridPos": {
+                "x": 0,
+                "y": 0,
+                "w": 24,
+                "h": 1
+            },
+            "collapsed": false
+        },
+        {
+            "type": "bargauge",
+            "title": "Avg Latency by Strategy",
+            "description": "Average request latency comparison",
+            "gridPos": {
+                "x": 0,
+                "y": 1,
+                "w": 8,
+                "h": 6
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "mean"
+                    ]
+                },
+                "orientation": "horizontal",
+                "displayMode": "gradient",
+                "showUnfilled": true
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "green"
+                            },
+                            {
+                                "value": 100,
+                                "color": "yellow"
+                            },
+                            {
+                                "value": 500,
+                                "color": "red"
+                            }
+                        ]
+                    },
+                    "unit": "ms"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "histogram_quantile(0.5, sum(rate(http_request_duration_seconds_bucket{strategy=~\"$strategy\"}[$window])) by (le, strategy)) * 1000",
+                    "legendFormat": "{{strategy}}"
+                }
+            ]
+        },
+        {
+            "type": "bargauge",
+            "title": "P95 Latency by Strategy",
+            "description": "95th percentile latency comparison",
+            "gridPos": {
+                "x": 8,
+                "y": 1,
+                "w": 8,
+                "h": 6
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "mean"
+                    ]
+                },
+                "orientation": "horizontal",
+                "displayMode": "gradient",
+                "showUnfilled": true
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "green"
+                            },
+                            {
+                                "value": 200,
+                                "color": "yellow"
+                            },
+                            {
+                                "value": 1000,
+                                "color": "red"
+                            }
+                        ]
+                    },
+                    "unit": "ms"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{strategy=~\"$strategy\"}[$window])) by (le, strategy)) * 1000",
+                    "legendFormat": "{{strategy}}"
+                }
+            ]
+        },
+        {
+            "type": "bargauge",
+            "title": "GPU Efficiency Score",
+            "description": "Throughput per GPU (higher = better)",
+            "gridPos": {
+                "x": 16,
+                "y": 1,
+                "w": 8,
+                "h": 6
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "mean"
+                    ]
+                },
+                "orientation": "horizontal",
+                "displayMode": "gradient",
+                "showUnfilled": true
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "value": null,
+                                "color": "red"
+                            },
+                            {
+                                "value": 50,
+                                "color": "yellow"
+                            },
+                            {
+                                "value": 100,
+                                "color": "green"
+                            }
+                        ]
+                    },
+                    "unit": "reqps"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "sum(rate(http_requests_total{strategy=~\"$strategy\"}[$window])) by (strategy) / count(DCGM_FI_DEV_GPU_UTIL) by (strategy)",
+                    "legendFormat": "{{strategy}}"
+                }
+            ]
+        },
+        {
+            "type": "row",
+            "title": "📈 Time Series Comparison",
+            "gridPos": {
+                "x": 0,
+                "y": 7,
+                "w": 24,
+                "h": 1
+            },
+            "collapsed": false
+        },
+        {
+            "type": "timeseries",
+            "title": "Latency Over Time",
+            "description": "P50 and P95 latency trends per strategy",
+            "gridPos": {
+                "x": 0,
+                "y": 8,
+                "w": 12,
+                "h": 8
+            },
+            "options": {
+                "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "showLegend": true,
+                    "calcs": [
+                        "mean",
+                        "max"
+                    ]
+                },
+                "tooltip": {
+                    "mode": "multi",
+                    "sort": "desc"
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "drawStyle": "line",
+                        "lineInterpolation": "smooth",
+                        "lineWidth": 2,
+                        "fillOpacity": 10,
+                        "showPoints": "never",
+                        "spanNulls": true
+                    },
+                    "unit": "ms"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "histogram_quantile(0.5, sum(rate(http_request_duration_seconds_bucket{strategy=~\"$strategy\"}[$window])) by (le, strategy)) * 1000",
+                    "legendFormat": "{{strategy}} p50"
+                },
+                {
+                    "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{strategy=~\"$strategy\"}[$window])) by (le, strategy)) * 1000",
+                    "legendFormat": "{{strategy}} p95"
+                }
+            ]
+        },
+        {
+            "type": "timeseries",
+            "title": "Throughput Over Time",
+            "description": "Requests per second by strategy",
+            "gridPos": {
+                "x": 12,
+                "y": 8,
+                "w": 12,
+                "h": 8
+            },
+            "options": {
+                "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "showLegend": true,
+                    "calcs": [
+                        "mean",
+                        "max"
+                    ]
+                },
+                "tooltip": {
+                    "mode": "multi",
+                    "sort": "desc"
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "drawStyle": "line",
+                        "lineInterpolation": "smooth",
+                        "lineWidth": 2,
+                        "fillOpacity": 20,
+                        "gradientMode": "opacity",
+                        "showPoints": "never"
+                    },
+                    "unit": "reqps"
+                }
+            },
+            "targets": [
+                {
+                    "expr": "sum(rate(http_requests_total{strategy=~\"$strategy\"}[$window])) by (strategy)",
+                    "legendFormat": "{{strategy}}"
+                }
+            ]
+        },
+        {
+            "type": "timeseries",
+            "title": "Replica Count Comparison",
+            "description": "Active replicas per strategy over time",
+            "gridPos": {
+                "x": 0,
+                "y": 16,
+                "w": 12,
+                "h": 7
+            },
+            "options": {
+                "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "showLegend": true,
+                    "calcs": [
+                        "mean",
+                        "max"
+                    ]
+                },
+                "tooltip": {
+                    "mode": "multi"
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "drawStyle": "line",
+                        "lineInterpolation": "stepAfter",
+                        "lineWidth": 2,
+                        "fillOpacity": 30,
+                        "showPoints": "never"
+                    },
+                    "unit": "short",
+                    "decimals": 0
+                }
+            },
+            "targets": [
+                {
+                    "expr": "sum(kube_deployment_status_replicas{strategy=~\"$strategy\"}) by (strategy)",
+                    "legendFormat": "{{strategy}}"
+                }
+            ]
+        },
+        {
+            "type": "timeseries",
+            "title": "GPU Utilization Comparison",
+            "description": "Average GPU utilization per strategy",
+            "gridPos": {
+                "x": 12,
+                "y": 16,
+                "w": 12,
+                "h": 7
+            },
+            "options": {
+                "legend": {
+                    "displayMode": "table",
+                    "placement": "right",
+                    "showLegend": true,
+                    "calcs": [
+                        "mean",
+                        "max"
+                    ]
+                },
+                "tooltip": {
+                    "mode": "multi"
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "drawStyle": "line",
+                        "lineInterpolation": "smooth",
+                        "lineWidth": 2,
+                        "fillOpacity": 15,
+                        "showPoints": "never"
+                    },
+                    "unit": "percent",
+                    "min": 0,
+                    "max": 100
+                }
+            },
+            "targets": [
+                {
+                    "expr": "avg(DCGM_FI_DEV_GPU_UTIL{strategy=~\"$strategy\"}) by (strategy)",
+                    "legendFormat": "{{strategy}}"
+                }
+            ]
+        },
+        {
+            "type": "row",
+            "title": "🎯 Summary Metrics",
+            "gridPos": {
+                "x": 0,
+                "y": 23,
+                "w": 24,
+                "h": 1
+            },
+            "collapsed": false
+        },
+        {
+            "type": "table",
+            "title": "Strategy Comparison Summary",
+            "description": "Side-by-side metrics comparison",
+            "gridPos": {
+                "x": 0,
+                "y": 24,
+                "w": 24,
+                "h": 6
+            },
+            "options": {
+                "showHeader": true,
+                "cellHeight": "sm",
+                "footer": {
+                    "show": false
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "custom": {
+                        "align": "center",
+                        "cellOptions": {
+                            "type": "auto"
+                        }
+                    }
+                },
+                "overrides": [
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "Strategy"
+                        },
+                        "properties": [
+                            {
+                                "id": "custom.width",
+                                "value": 120
+                            }
+                        ]
+                    },
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "Avg GPU Util"
+                        },
+                        "properties": [
+                            {
+                                "id": "unit",
+                                "value": "percent"
+                            }
+                        ]
+                    },
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "P95 Latency"
+                        },
+                        "properties": [
+                            {
+                                "id": "unit",
+                                "value": "ms"
+                            }
+                        ]
+                    },
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "Throughput"
+                        },
+                        "properties": [
+                            {
+                                "id": "unit",
+                                "value": "reqps"
+                            }
+                        ]
+                    }
+                ]
+            },
+            "transformations": [
+                {
+                    "id": "merge"
+                },
+                {
+                    "id": "organize",
+                    "options": {
+                        "indexByName": {},
+                        "renameByName": {
+                            "strategy": "Strategy"
+                        }
+                    }
+                }
+            ],
+            "targets": [
+                {
+                    "expr": "avg(DCGM_FI_DEV_GPU_UTIL{strategy=~\"$strategy\"}) by (strategy)",
+                    "legendFormat": "Avg GPU Util",
+                    "format": "table",
+                    "instant": true
+                },
+                {
+                    "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{strategy=~\"$strategy\"}[$window])) by (le, strategy)) * 1000",
+                    "legendFormat": "P95 Latency",
+                    "format": "table",
+                    "instant": true
+                },
+                {
+                    "expr": "sum(rate(http_requests_total{strategy=~\"$strategy\"}[$window])) by (strategy)",
+                    "legendFormat": "Throughput",
+                    "format": "table",
+                    "instant": true
+                },
+                {
+                    "expr": "sum(kube_deployment_status_replicas{strategy=~\"$strategy\"}) by (strategy)",
+                    "legendFormat": "Replicas",
+                    "format": "table",
+                    "instant": true
+                }
+            ]
+        }
+    ]
+}
