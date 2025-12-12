@@ -1,0 +1,77 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: inference-worker-scaler
+  namespace: inference
+spec:
+  scaleTargetRef:
+    name: inference-worker
+  minReplicaCount: 1
+  maxReplicaCount: 10
+  pollingInterval: 15
+  cooldownPeriod: 60
+
+  triggers:
+    # Trigger 1: GPU Autoscaler (hybrid: GPU util + Kafka lag)
+    - type: external
+      metadata:
+        scalerAddress: "gpu-autoscaler.autoscaler.svc.cluster.local:8080"
+        prometheusUrl: "http://prometheus.observability.svc.cluster.local:9090"
+        timeout: "10"
+
+        # Policy configuration
+        policy: "weighted"
+        activationThreshold: "10"
+        hysteresisPercent: "10"
+        cooldownSeconds: "30"
+
+        # Metric 1: GPU utilization
+        metric.gpu_util.query: "avg(DCGM_FI_DEV_GPU_UTIL)"
+        metric.gpu_util.weight: "0.4"
+
+        # Metric 2: Kafka consumer lag
+        metric.kafka_lag.query: "sum(kafka_consumergroup_lag{consumergroup='inference-workers',topic='inference-requests'})"
+        metric.kafka_lag.weight: "0.6"
+
+        # KEDA metric exposure
+        metricName: "hybrid-inference-score"
+        targetSize: "50"
+
+  # Fallback: Direct Kafka lag trigger (if external scaler unavailable)
+  # - type: kafka
+  #   metadata:
+  #     bootstrapServers: "inference-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"
+  #     consumerGroup: "inference-workers"
+  #     topic: "inference-requests"
+  #     lagThreshold: "100"
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: triton-inference-scaler
+  namespace: inference
+spec:
+  scaleTargetRef:
+    name: triton-inference
+  minReplicaCount: 1
+  maxReplicaCount: 4
+  pollingInterval: 30
+  cooldownPeriod: 120
+
+  triggers:
+    # Scale Triton based on GPU utilization only
+    - type: external
+      metadata:
+        scalerAddress: "gpu-autoscaler.autoscaler.svc.cluster.local:8080"
+        prometheusUrl: "http://prometheus.observability.svc.cluster.local:9090"
+        timeout: "10"
+
+        # Single metric policy
+        policy: "or"
+        activationThreshold: "20"
+
+        # GPU utilization threshold
+        metric.gpu_util.query: "avg(DCGM_FI_DEV_GPU_UTIL)"
+
+        metricName: "triton-gpu-util"
+        targetSize: "70"

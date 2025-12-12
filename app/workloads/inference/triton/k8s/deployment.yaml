@@ -1,0 +1,129 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: triton-inference
+  namespace: inference
+  labels:
+    app: triton-inference
+    component: serving
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: triton-inference
+  template:
+    metadata:
+      labels:
+        app: triton-inference
+        component: serving
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8002"
+    spec:
+      containers:
+        - name: triton
+          image: nvcr.io/nvidia/tritonserver:24.01-py3
+          args:
+            - --model-repository=/models
+            - --strict-model-config=false
+            - --log-verbose=1
+          ports:
+            - name: http
+              containerPort: 8000
+            - name: grpc
+              containerPort: 8001
+            - name: metrics
+              containerPort: 8002
+          resources:
+            requests:
+              memory: "4Gi"
+              cpu: "1"
+              nvidia.com/gpu: "1"
+            limits:
+              memory: "8Gi"
+              cpu: "4"
+              nvidia.com/gpu: "1"
+          volumeMounts:
+            - name: model-repository
+              mountPath: /models
+          livenessProbe:
+            httpGet:
+              path: /v2/health/live
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /v2/health/ready
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 10
+      volumes:
+        - name: model-repository
+          configMap:
+            name: triton-models
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+      nodeSelector:
+        nvidia.com/gpu: "true"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: triton-inference
+  namespace: inference
+  labels:
+    app: triton-inference
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+    - name: grpc
+      port: 8001
+      targetPort: 8001
+    - name: metrics
+      port: 8002
+      targetPort: 8002
+  selector:
+    app: triton-inference
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: triton-models
+  namespace: inference
+data:
+  # Note: In production, use a PVC with pre-loaded models
+  # or an init container to download models
+  resnet50-config.pbtxt: |
+    name: "resnet50"
+    platform: "onnxruntime_onnx"
+    max_batch_size: 32
+    input [
+      {
+        name: "input"
+        data_type: TYPE_FP32
+        dims: [ 3, 224, 224 ]
+      }
+    ]
+    output [
+      {
+        name: "output"
+        data_type: TYPE_FP32
+        dims: [ 1000 ]
+      }
+    ]
+    dynamic_batching {
+      preferred_batch_size: [ 4, 8, 16, 32 ]
+      max_queue_delay_microseconds: 100000
+    }
+    instance_group [
+      {
+        count: 1
+        kind: KIND_GPU
+      }
+    ]
