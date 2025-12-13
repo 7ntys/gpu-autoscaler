@@ -1,3 +1,0 @@
----
-libvirt_admin_user: "hypervisor"
-libvirt_admin_authorized_keys: []

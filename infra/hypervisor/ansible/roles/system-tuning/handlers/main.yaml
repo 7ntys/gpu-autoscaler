@@ -1,5 +1,0 @@
----
-- name: Restart nvidia-persistenced
-  service:
-    name: nvidia-persistenced
-    state: restarted
