@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "gpu-autoscaler.fullname" . }}-producer
+  labels:
+    {{- include "gpu-autoscaler.labels" . | nindent 4 }}
+    app.kubernetes.io/component: producer
+spec:
+  replicas: 0 # Default to 0, controlled by dashboard/load test
+  selector:
+    matchLabels:
+      {{- include "gpu-autoscaler.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: producer
+  template:
+    metadata:
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "gpu-autoscaler.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: producer
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: producer
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ .Values.producer.image.repository }}:{{ .Values.producer.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.producer.image.pullPolicy }}
+          env:
+            - name: KAFKA_BROKERS
+              value: "{{ .Values.kafkaWorker.kafka.brokers }}" # Re-use kafka config
+            - name: KAFKA_TOPIC
+              value: "inference-requests"
+            - name: RATE_PER_SECOND
+              value: "10" # Default
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

@@ -18,6 +18,8 @@ import (
 	"github.com/kedacore/keda/v2/pkg/scalers/externalscaler"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/health"
+	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
 )
 
@@ -314,6 +316,12 @@ func StartServer(ctx context.Context, listenAddr string, logger *slog.Logger) er
 
 	grpcServer := grpc.NewServer()
 	externalscaler.RegisterExternalScalerServer(grpcServer, NewServer(logger))
+
+	// Register gRPC Health Server
+	healthServer := health.NewServer()
+	grpc_health_v1.RegisterHealthServer(grpcServer, healthServer)
+	healthServer.SetServingStatus("", grpc_health_v1.HealthCheckResponse_SERVING)
+	healthServer.SetServingStatus("externalscaler.ExternalScaler", grpc_health_v1.HealthCheckResponse_SERVING)
 
 	// Stop gracefully on context cancellation.
 	go func() {

@@ -5,6 +5,10 @@
 global:
   registry: europe-west1-docker.pkg.dev/kubernetes-gpu-autoscaler/gpu-autoscaler
   imagePullSecrets: []
+  imagePullPolicy: Always
+
+keda:
+  enabled: false
 
 #------------------------------------------------------------------------------
 # GKE-specific configurations
@@ -14,11 +18,27 @@ scaler:
   image:
     repository: europe-west1-docker.pkg.dev/kubernetes-gpu-autoscaler/gpu-autoscaler/gpu-autoscaler
     tag: latest
+    pullPolicy: Always
+
+  # Correct Prometheus Service URL for KEDA
+  prometheusUrl: http://gpu-autoscaler-prometheus-server
+
+  livenessProbe:
+    grpc:
+      port: 8080
+    initialDelaySeconds: 10
+    periodSeconds: 10
+  readinessProbe:
+    grpc:
+      port: 8080
+    initialDelaySeconds: 5
+    periodSeconds: 5
 
 triton:
   image:
     repository: nvcr.io/nvidia/tritonserver
     tag: "24.01-py3"
+    pullPolicy: IfNotPresent
 
   resources:
     requests:
@@ -45,11 +65,17 @@ kafkaWorker:
   image:
     repository: europe-west1-docker.pkg.dev/kubernetes-gpu-autoscaler/gpu-autoscaler/kafka-worker
     tag: latest
+    pullPolicy: Always
+
+  kafka:
+    brokers: "inference-cluster-kafka-bootstrap.kafka:9092"
 
 producer:
+  enabled: true
   image:
     repository: europe-west1-docker.pkg.dev/kubernetes-gpu-autoscaler/gpu-autoscaler/producer
     tag: latest
+    pullPolicy: Always
 
 # GKE Ingress (disabled for cost - use port-forward instead)
 ingress:

@@ -8,9 +8,6 @@ resource "google_artifact_registry_repository" "images" {
   cleanup_policies {
     id     = "keep-recent"
     action = "KEEP"
-    condition {
-      tag_state = "TAGGED"
-    }
     most_recent_versions {
       keep_count = 5  # Keep last 5 tagged versions
     }
@@ -53,6 +50,8 @@ resource "google_service_account_iam_member" "workload_identity" {
   service_account_id = google_service_account.workload.name
   role               = "roles/iam.workloadIdentityUser"
   member             = "serviceAccount:${var.project_id}.svc.id.goog[autoscaler/gpu-autoscaler]"
+
+  depends_on = [google_container_cluster.primary]
 }
 
 # Firewall rule for internal communication
