@@ -196,9 +196,9 @@ func sendBatch(producer sarama.AsyncProducer, topic string, count int) {
 }
 
 func createMessage() InferenceRequest {
-	// Generate random image data (3 * 224 * 224 = 150528 floats)
+	// Generate random image data (3 * 64 * 64 = 12288 floats) to stay under 1MB Limit
 	// In production, you'd load real images
-	imageSize := 3 * 224 * 224
+	imageSize := 3 * 64 * 64
 	data := make([]float32, imageSize)
 	for i := range data {
 		data[i] = rand.Float32()

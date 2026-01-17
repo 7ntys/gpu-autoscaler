@@ -64,7 +64,7 @@ triton:
 kafkaWorker:
   image:
     repository: europe-west1-docker.pkg.dev/kubernetes-gpu-autoscaler/gpu-autoscaler/kafka-worker
-    tag: latest
+    tag: fix-triton
     pullPolicy: Always
 
   kafka:
@@ -74,8 +74,11 @@ producer:
   enabled: true
   image:
     repository: europe-west1-docker.pkg.dev/kubernetes-gpu-autoscaler/gpu-autoscaler/producer
-    tag: latest
+    tag: fix-arch
     pullPolicy: Always
+
+  # Override default 60s duration to run longer
+  args: ["--duration", "1h", "--rps", "20"]
 
 # GKE Ingress (disabled for cost - use port-forward instead)
 ingress:

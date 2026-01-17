@@ -10,7 +10,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/component: producer
 spec:
-  replicas: 0
+  replicas: 4
   selector:
     matchLabels:
       app.kubernetes.io/name: gpu-autoscaler
@@ -35,7 +35,9 @@ spec:
               value: "inference-requests"
             - name: RATE_PER_SECOND
               value: "10"
+            - name: DURATION
+              value: "1h"
           resources:
             requests:
-              cpu: 100m
+              cpu: 10m
               memory: 128Mi

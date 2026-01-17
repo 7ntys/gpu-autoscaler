@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -59,13 +60,14 @@ func main() {
 		"model", cfg.ModelName,
 	)
 
-	// Create Triton client
+	// Create Triton client (soft fail for testing)
 	tritonClient, err := NewTritonClient(cfg.TritonURL, cfg.ModelName)
 	if err != nil {
-		logger.Error("failed to create triton client", "error", err)
-		os.Exit(1)
+		logger.Error("failed to create triton client (continuing anyway)", "error", err)
+		// os.Exit(1) // Don't exit, allow worker to join group for metrics
+	} else {
+		defer tritonClient.Close()
 	}
-	defer tritonClient.Close()
 
 	// Create Kafka producer for results
 	producer, err := createProducer(cfg.KafkaBrokers)
@@ -194,7 +196,15 @@ func (h *ConsumerHandler) processMessage(session sarama.ConsumerGroupSession, ms
 		RequestTime: req.Timestamp,
 	}
 
-	topClass, confidence, err := h.triton.Infer(context.Background(), req.Data)
+	var topClass int
+	var confidence float32
+	var err error
+
+	if h.triton == nil {
+		err = fmt.Errorf("triton client not initialized")
+	} else {
+		topClass, confidence, err = h.triton.Infer(context.Background(), req.Data)
+	}
 	result.ResultTime = time.Now()
 	result.LatencyMs = float64(time.Since(start).Milliseconds())
 

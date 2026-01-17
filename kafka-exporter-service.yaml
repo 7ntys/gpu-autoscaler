@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: inference-cluster-kafka-exporter
+  namespace: kafka
+  labels:
+    app.kubernetes.io/name: kafka-exporter
+    app.kubernetes.io/instance: inference-cluster
+    app.kubernetes.io/part-of: strimzi-inference-cluster
+    app: kafka-exporter
+spec:
+  ports:
+  - name: metrics
+    port: 9404
+    targetPort: 9404
+    protocol: TCP
+  selector:
+    strimzi.io/name: inference-cluster-kafka-exporter
+    strimzi.io/kind: Kafka
+  type: ClusterIP
