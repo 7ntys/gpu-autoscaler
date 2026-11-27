@@ -123,3 +123,49 @@ keda-uninstall:
 	helm uninstall keda -n keda || true
 
 kind-bootstrap: local-kind-up kind-obsv-apply keda-install kind-autoscaler-apply
+
+# -------------------------------------------------------------------------
+# GKE Infrastructure Targets (Cloud)
+# -------------------------------------------------------------------------
+GKE_DIR := infra/gke
+
+# Create/Update infrastructure
+gke-up:
+	@echo "Creating GKE infrastructure..."
+	cd $(GKE_DIR) && terraform init && terraform apply -auto-approve
+	$(MAKE) gke-config
+	@echo "✅ Infrastructure ready. Use 'make gke-deploy' to install the application."
+
+# Destroy infrastructure
+gke-down:
+	@echo "⚠️  Destroying GKE infrastructure..."
+	@echo "Checking if Helm release exists..."
+	-helm uninstall gpu-autoscaler -n autoscaler
+	-kubectl delete namespace autoscaler
+	@echo "Running terraform destroy..."
+	cd $(GKE_DIR) && terraform destroy -auto-approve
+	@echo "✅ Infrastructure destroyed."
+
+# Configure local tools (kubectl, docker)
+gke-config:
+	@echo "Configuring kubectl and docker..."
+	cd $(GKE_DIR) && terraform output -raw kubectl_command | bash
+	cd $(GKE_DIR) && terraform output -raw docker_auth_command | bash
+
+# Build images and deploy application
+gke-deploy: helm-repos gke-config
+	$(eval REGISTRY := $(shell cd $(GKE_DIR) && terraform output -raw registry_url))
+	@if [ -z "$(REGISTRY)" ]; then echo "❌ Error: Could not get registry URL. Is infra up?"; exit 1; fi
+	@echo "📦 Building and pushing images to $(REGISTRY)..."
+	$(MAKE) -C app/scalers/keda-gpu-scaler build-image-prod IMAGE_NAME=$(IMAGE_NAME) IMAGE_TAG=$(IMAGE_TAG) REGISTRY=$(REGISTRY) GO_VERSION=$(GO_VERSION)
+	$(MAKE) -C app/workloads/inference build-worker REGISTRY=$(REGISTRY) TAG=latest
+	@echo "🚀 Deploying Helm chart..."
+	helm dependency update $(CHART_DIR)
+	helm upgrade --install gpu-autoscaler $(CHART_DIR) \
+		-f $(CHART_DIR)/values-gke.yaml \
+		--set image.repository=$(REGISTRY)/$(IMAGE_NAME) \
+		--set image.tag=$(IMAGE_TAG) \
+		--set worker.image.repository=$(REGISTRY)/kafka-worker \
+		--set worker.image.tag=latest \
+		-n autoscaler --create-namespace
+

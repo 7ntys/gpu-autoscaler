@@ -1,9 +1,9 @@
 # GPU Autoscaler - Google Kubernetes Engine (GKE) Values
 # Usage: helm install gpu-autoscaler . -f values-gke.yaml
-# Project: kubernetes-gpu-autoscaler | Region: europe-west1
+# Project: YOUR_GCP_PROJECT_ID | Region: europe-west1
 
 global:
-  registry: europe-west1-docker.pkg.dev/kubernetes-gpu-autoscaler/gpu-autoscaler
+  registry: europe-west1-docker.pkg.dev/YOUR_GCP_PROJECT_ID/gpu-autoscaler
   imagePullSecrets: []
   imagePullPolicy: Always
 
@@ -16,7 +16,7 @@ keda:
 
 scaler:
   image:
-    repository: europe-west1-docker.pkg.dev/kubernetes-gpu-autoscaler/gpu-autoscaler/gpu-autoscaler
+    repository: europe-west1-docker.pkg.dev/YOUR_GCP_PROJECT_ID/gpu-autoscaler/gpu-autoscaler
     tag: latest
     pullPolicy: Always
 
@@ -63,7 +63,7 @@ triton:
 
 kafkaWorker:
   image:
-    repository: europe-west1-docker.pkg.dev/kubernetes-gpu-autoscaler/gpu-autoscaler/kafka-worker
+    repository: europe-west1-docker.pkg.dev/YOUR_GCP_PROJECT_ID/gpu-autoscaler/kafka-worker
     tag: fix-triton
     pullPolicy: Always
 
@@ -73,7 +73,7 @@ kafkaWorker:
 producer:
   enabled: true
   image:
-    repository: europe-west1-docker.pkg.dev/kubernetes-gpu-autoscaler/gpu-autoscaler/producer
+    repository: europe-west1-docker.pkg.dev/YOUR_GCP_PROJECT_ID/gpu-autoscaler/producer
     tag: fix-arch
     pullPolicy: Always
 
@@ -90,7 +90,7 @@ prometheus:
 
   serviceAccount:
     annotations:
-      iam.gke.io/gcp-service-account: gpu-autoscaler-workload@kubernetes-gpu-autoscaler.iam.gserviceaccount.com
+      iam.gke.io/gcp-service-account: gpu-autoscaler-workload@YOUR_GCP_PROJECT_ID.iam.gserviceaccount.com
 
   server:
     persistentVolume:
@@ -110,4 +110,3 @@ grafana:
   # NodePort for local access
   service:
     type: NodePort
-

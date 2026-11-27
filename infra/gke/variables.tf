@@ -2,7 +2,7 @@
 variable "project_id" {
   description = "GCP Project ID"
   type        = string
-  default     = "kubernetes-gpu-autoscaler"
+  default     = "your-gcp-project-id"
 }
 
 variable "region" {

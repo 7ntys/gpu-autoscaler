@@ -26,7 +26,7 @@ spec:
       serviceAccountName: default
       containers:
         - name: producer
-          image: "europe-west1-docker.pkg.dev/kubernetes-gpu-autoscaler/gpu-autoscaler/producer:latest"
+          image: "europe-west1-docker.pkg.dev/YOUR_GCP_PROJECT_ID/gpu-autoscaler/producer:latest"
           imagePullPolicy: Always
           env:
             - name: KAFKA_BROKERS

@@ -1,0 +1,69 @@
+```mermaid
+flowchart TB
+
+    subgraph DATA["DATA FLOW"]
+        direction LR
+        P["Producer<br/><i>Go - Load Generator</i>"]
+        K["Kafka<br/><i>Input Topic</i>"]
+        W["Kafka Worker<br/><i>Go Consumer</i>"]
+        T["Triton Server<br/><i>ResNet-50 on GPU</i>"]
+        R["Results<br/><i>Output Topic</i>"]
+
+        P -- "InferenceRequest" --> K
+        K -- "Consume" --> W
+        W -- "gRPC Infer" --> T
+        W -- "InferenceResult" --> R
+    end
+
+    subgraph OBS["METRICS / OBSERVABILITY"]
+        direction LR
+        DCGM["DCGM Exporter<br/><i>:9400</i>"]
+        KE["Kafka Exporter<br/><i>:9308</i>"]
+        TM["Triton Metrics<br/><i>:8002</i>"]
+        PROM["Prometheus"]
+        GRAF["Grafana<br/><i>3 Dashboards</i>"]
+
+        DCGM --> PROM
+        KE --> PROM
+        TM --> PROM
+        PROM --> GRAF
+    end
+
+    subgraph AUTO["AUTOSCALING CONTROL LOOP"]
+        direction TB
+        SC["GPU Autoscaler<br/><i>KEDA External Scaler</i>"]
+        PE["Policy Engine<br/><i>OR / AND / WEIGHTED</i>"]
+        ST["Stability Controls<br/><i>Hysteresis + Cooldown</i>"]
+        KEDA["KEDA<br/><i>ScaledObject</i>"]
+        HPA["Kubernetes HPA"]
+
+        SC --> PE --> ST
+        ST -- "gRPC Response" --> KEDA
+        KEDA --> HPA
+    end
+
+    T -. "GPU metrics" .-> DCGM
+    K -. "lag metrics" .-> KE
+    T -. "serving metrics" .-> TM
+
+    PROM -- "PromQL queries" --> SC
+    KEDA -- "gRPC poll" --> SC
+    HPA -- "scale" --> W
+    HPA -- "scale" --> T
+
+    style DATA fill:#1a1a2e,stroke:#e94560,color:#eee
+    style OBS fill:#16213e,stroke:#0f3460,color:#eee
+    style AUTO fill:#0f3460,stroke:#53d2dc,color:#eee
+
+    classDef wk fill:#2d2d4e,stroke:#e94560,color:#eee
+    classDef met fill:#1e3a5f,stroke:#4a90d9,color:#eee
+    classDef ctrl fill:#1a4a6e,stroke:#53d2dc,color:#eee
+    classDef prom fill:#c0392b,stroke:#e74c3c,color:#fff
+    classDef keda fill:#53d2dc,stroke:#0f3460,color:#111
+
+    class P,K,W,T,R wk
+    class DCGM,KE,TM,GRAF met
+    class PROM prom
+    class SC,PE,ST ctrl
+    class KEDA,HPA keda
+```

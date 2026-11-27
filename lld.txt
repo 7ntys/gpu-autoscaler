@@ -1,0 +1,243 @@
+== 1. IsActive Decision Pipeline ==
+
+```mermaid
+flowchart TD
+    A(["KEDA calls IsActive"])
+
+    B["1. Parse Metadata"]
+    C{"Valid?"}
+    ERR(["Error"])
+
+    D["2. Query Prometheus<br/><i>for each metric</i>"]
+    E{"No data?"}
+    F["Set value = 0"]
+    G["Collect values"]
+
+    H["3. Evaluate Policy"]
+    H1["OR: any > T"]
+    H2["AND: all > T"]
+    H3["WEIGHTED: sum > T"]
+
+    I["4. Lock state<br/><i>key = ns/name</i>"]
+    J["Get or create state"]
+
+    K["5. Compute thresholds<br/><i>thrUp = T*(1+h)</i><br/><i>thrDown = T*(1-h)</i>"]
+
+    L{"6. Cooldown<br/>elapsed?"}
+    M["Keep current state"]
+
+    N{"Currently<br/>active?"}
+
+    O{"val >= thrUp?"}
+    P["Activate"]
+    Q["Stay inactive"]
+
+    S{"val <= thrDown?"}
+    U["Deactivate"]
+    V["Stay active"]
+
+    W["7. Unlock"]
+    X(["Return result"])
+
+    A --> B --> C
+    C -- No --> ERR
+    C -- Yes --> D --> E
+    E -- Yes --> F --> G
+    E -- No --> G
+    G --> H
+
+    H --> H1 & H2 & H3
+    H1 & H2 & H3 --> I --> J --> K --> L
+
+    L -- No --> M --> W
+    L -- Yes --> N
+
+    N -- Inactive --> O
+    O -- Yes --> P --> W
+    O -- No --> Q --> W
+
+    N -- Active --> S
+    S -- Yes --> U --> W
+    S -- No --> V --> W
+
+    W --> X
+
+    classDef startEnd fill:#2196F3,stroke:#1565C0,color:#fff
+    classDef err fill:#f44336,stroke:#c62828,color:#fff
+    classDef proc fill:#1a1a2e,stroke:#e94560,color:#eee
+    classDef dec fill:#0f3460,stroke:#53d2dc,color:#eee
+    classDef res fill:#4CAF50,stroke:#2E7D32,color:#fff
+    classDef st fill:#FF9800,stroke:#E65100,color:#fff
+
+    class A startEnd
+    class ERR err
+    class X res
+    class C,E,L,N,O,S dec
+    class B,D,F,G,H,H1,H2,H3,K,W proc
+    class I,J,M,P,Q,U,V st
+```
+
+
+== 2. Hysteresis State Machine ==
+
+```mermaid
+stateDiagram-v2
+    direction LR
+
+    [*] --> INACTIVE
+
+    INACTIVE --> ACTIVE : val >= thrUp AND cooldown ok
+    ACTIVE --> INACTIVE : val <= thrDown AND cooldown ok
+
+    INACTIVE --> INACTIVE : in dead zone
+    ACTIVE --> ACTIVE : in dead zone
+
+    note right of ACTIVE
+        T = 50, h = 0.1
+        thrUp = 55
+        thrDown = 45
+        Dead zone = [45, 55]
+    end note
+```
+
+
+== 3. Inference Pipeline ==
+
+```mermaid
+sequenceDiagram
+    participant P as Producer
+    participant KI as Kafka In
+    participant W as Worker
+    participant T as Triton
+    participant KO as Kafka Out
+    participant D as DCGM
+    participant PR as Prometheus
+    participant S as Scaler
+    participant KE as KEDA
+
+    rect rgb(26, 26, 46)
+        Note over P,KO: Workload Path
+        P->>KI: InferenceRequest
+        KI->>W: Consume
+        W->>T: gRPC ModelInfer
+        T-->>W: Response
+        W->>KO: InferenceResult
+        W->>W: Commit offset
+    end
+
+    rect rgb(15, 52, 96)
+        Note over D,PR: Metrics
+        D->>PR: GPU_UTIL, MEM, TEMP
+        KI->>PR: consumergroup_lag
+        T->>PR: request_count, latency
+    end
+
+    rect rgb(40, 80, 100)
+        Note over PR,KE: Control Loop
+        KE->>S: gRPC IsActive
+        S->>PR: PromQL (GPU util)
+        PR-->>S: result
+        S->>PR: PromQL (Kafka lag)
+        PR-->>S: result
+        S->>S: Policy + Hysteresis + Cooldown
+        S-->>KE: IsActiveResponse
+        KE->>KE: Compute replicas
+        KE->>W: Scale via HPA
+    end
+```
+
+
+== 4. GKE Deployment Topology ==
+
+```mermaid
+flowchart TB
+    subgraph GCP["GCP - europe-west1"]
+        subgraph VPC["VPC - 10.0.0.0/24"]
+            subgraph GKE["GKE Private Cluster"]
+
+                subgraph DP["Default Pool - e2-medium, 1-3 nodes, Spot"]
+                    K1["KEDA"]
+                    K2["GPU Scaler"]
+                    K3["Prometheus"]
+                    K4["Grafana"]
+                    K5["Kafka Workers"]
+                    K6["Kafka Broker"]
+                    K7["Dashboard"]
+                end
+
+                subgraph GP["GPU Pool - n1-std-4 + T4, 0-3 nodes, Spot"]
+                    G1["Triton Server"]
+                    G2["DCGM Exporter"]
+                end
+
+            end
+        end
+
+        AR["Artifact Registry"]
+        NAT["Cloud NAT"]
+    end
+
+    K2 <-- "gRPC" --> K1
+    K2 -- "PromQL" --> K3
+    G2 -- "scrape" --> K3
+    K6 -- "consume" --> K5
+    K5 -- "gRPC" --> G1
+    K1 -- "HPA" --> K5
+    K1 -- "HPA" --> G1
+    K3 --> K4
+    K7 -- "K8s API" --> DP
+
+    classDef cpu fill:#1a1a2e,stroke:#e94560,color:#eee
+    classDef gpu fill:#0f3460,stroke:#53d2dc,color:#eee
+    classDef infra fill:#263238,stroke:#4CAF50,color:#eee
+
+    class K1,K2,K3,K4,K5,K6,K7 cpu
+    class G1,G2 gpu
+    class AR,NAT infra
+```
+
+
+== 5. Weighted Score Computation ==
+
+```mermaid
+flowchart LR
+    subgraph IN["Inputs"]
+        M1["GPU Util = 72%"]
+        M2["Kafka Lag = 1500"]
+    end
+
+    subgraph WT["Weights"]
+        W1["x 0.4"]
+        W2["x 0.6"]
+    end
+
+    subgraph CALC["Computation"]
+        C1["28.8"]
+        C2["900.0"]
+        SUM["Score = 928.8"]
+    end
+
+    subgraph OUT["Decision"]
+        TH["Threshold = 50"]
+        RES["928.8 > 50 = ACTIVE"]
+    end
+
+    M1 --> C1
+    W1 --> C1
+    M2 --> C2
+    W2 --> C2
+    C1 --> SUM
+    C2 --> SUM
+    SUM --> RES
+    TH --> RES
+
+    classDef inp fill:#1a1a2e,stroke:#e94560,color:#eee
+    classDef wt fill:#0f3460,stroke:#53d2dc,color:#eee
+    classDef calc fill:#FF9800,stroke:#E65100,color:#fff
+    classDef out fill:#4CAF50,stroke:#2E7D32,color:#fff
+
+    class M1,M2 inp
+    class W1,W2 wt
+    class C1,C2,SUM calc
+    class TH,RES out
+```

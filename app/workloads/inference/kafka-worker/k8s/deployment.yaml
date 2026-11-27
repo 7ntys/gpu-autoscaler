@@ -19,7 +19,7 @@ spec:
     spec:
       containers:
         - name: worker
-          image: europe-west1-docker.pkg.dev/kubernetes-gpu-autoscaler/gpu-autoscaler/kafka-worker:latest
+          image: europe-west1-docker.pkg.dev/YOUR_GCP_PROJECT_ID/gpu-autoscaler/kafka-worker:latest
           env:
             - name: KAFKA_BROKERS
               value: "inference-cluster-kafka-bootstrap.kafka.svc.cluster.local:9092"

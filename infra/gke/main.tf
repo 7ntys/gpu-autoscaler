@@ -17,7 +17,7 @@ terraform {
 
   # Uncomment to use GCS backend for state
   # backend "gcs" {
-  #   bucket = "kubernetes-gpu-autoscaler-tfstate"
+  #   bucket = "YOUR_GCP_PROJECT_ID-tfstate"
   #   prefix = "terraform/state"
   # }
 }

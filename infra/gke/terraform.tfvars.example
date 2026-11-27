@@ -1,7 +1,7 @@
-# Production values for GPU Autoscaler GKE cluster
-# Copy this to terraform.tfvars and customize
+# Example values for GPU Autoscaler GKE cluster
+# Copy to terraform.tfvars and customize
 
-project_id = "kubernetes-gpu-autoscaler"
+project_id = "YOUR_GCP_PROJECT_ID"
 region     = "europe-west1"
 zone       = "europe-west1-b"  # T4 available here
 

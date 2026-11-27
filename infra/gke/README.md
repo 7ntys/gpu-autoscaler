@@ -7,7 +7,7 @@ This Terraform configuration creates a cost-optimized GKE cluster with GPU suppo
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                     GCP Project                                  │
-│                kubernetes-gpu-autoscaler                         │
+│                YOUR_GCP_PROJECT_ID                               │
 ├─────────────────────────────────────────────────────────────────┤
 │                                                                  │
 │  ┌────────────────────────────────────────────────────────────┐ │
@@ -61,30 +61,24 @@ gcloud auth login
 gcloud auth application-default login
 
 # Set project
-gcloud config set project kubernetes-gpu-autoscaler
+gcloud config set project YOUR_GCP_PROJECT_ID
 
 # Enable billing (if not already)
-gcloud beta billing projects link kubernetes-gpu-autoscaler --billing-account=YOUR_BILLING_ACCOUNT
+gcloud beta billing projects link YOUR_GCP_PROJECT_ID --billing-account=YOUR_BILLING_ACCOUNT
 ```
 
 ## Deployment
 
 ```bash
+# Easy way (using Makefile from root)
+make gke-up
+
+# Manual way
 cd infra/gke
-
-# Initialize Terraform
+cp terraform.tfvars.example terraform.tfvars
 terraform init
-
-# Preview changes
-terraform plan
-
-# Apply (create resources)
 terraform apply
-
-# Get kubectl credentials
 $(terraform output -raw kubectl_command)
-
-# Configure Docker for Artifact Registry
 $(terraform output -raw docker_auth_command)
 ```
 
@@ -134,13 +128,17 @@ helm install gpu-autoscaler . -f values-gke.yaml -n autoscaler --create-namespac
 ## Cleanup
 
 ```bash
-# Delete Helm release first
+```bash
+# Easy way (using Makefile from root)
+make gke-down
+
+# Manual way
 helm uninstall gpu-autoscaler -n autoscaler
 kubectl delete namespace autoscaler
-
-# Destroy infrastructure
+cd infra/gke
 terraform destroy
 ```
+
 
 ## GPU Availability
 

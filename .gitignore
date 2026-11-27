@@ -4,6 +4,8 @@ playbooks/.env
 playbooks/.env.*
 infra/orchestrator/terraform/*.tfvars
 !infra/orchestrator/terraform/example.tfvars
+infra/gke/terraform.tfvars
+**/*.tfstate*
 docs/decision-log.md
 infra/windows/ansible/inventory/hosts.ini
 infra/orchestrator/ansible/inventory/hosts.ini
@@ -11,3 +13,4 @@ infra/hypervisor/ansible/inventory/hosts.ini
 app/scalers/keda-gpu-scaler/.gocache
 app/scalers/keda-gpu-scaler/.gomodcache
 app/scalers/keda-gpu-scaler/.gotmp
+app/benchmark/.gocache
